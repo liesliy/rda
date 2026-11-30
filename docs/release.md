@@ -183,7 +183,7 @@ github-release:
 > `pypa/gh-action-pypi-publish` 会用 twine 校验目录内**每个文件**，任何非发行文件
 > （校验和、说明文件等）都会触发 `InvalidDistribution` 使发布失败。校验和必须放到
 > `checksums/` 独立 artifact。此不变量由 `tests/test_release_workflow_guards.py`
-> 在 CI 中守卫；改动 workflow 后必须跑该测试。
+> 在 CI 中守卫（现为 7 项，新增第 7 项 YAML 解析守卫，详见 §6.1）；改动 workflow 后必须跑该测试。
 
 ## 5. 发布后验证
 
@@ -225,6 +225,12 @@ GitHub Actions 的 **re-run failed jobs 读取的是原 run 对应 commit 里的
   确认无占用，再移动 tag。
 
 这个规则同样适用于 `ci.yml` 等任何由 tag/特定 commit 触发的 workflow 调试。
+
+配套守卫：`tests/test_release_workflow_guards.py` 现含 **7 项**，最后一项是 YAML 解析守卫——
+用 PyYAML `safe_load` 解析整份 `release.yml`（不再只做纯文本特征匹配），v0.12.7 的 inline
+heredoc 语法错误会在 CI 守卫阶段即失败；该项同时内置防漂移断言：`release.yml` 与 `ci.yml`
+的 `pip install -e` 行都必须含 `[dev]`（PyYAML 由 `[dev]` extra 提供，`import yaml` 写在测试
+函数内部）。因此改动任一 workflow 后，本地必须先跑该守卫测试（应 7 passed）。
 
 ## 7. 禁止事项
 

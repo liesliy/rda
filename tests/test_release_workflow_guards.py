@@ -7,9 +7,10 @@ Background (2026-11-30, v0.12.7):
     the publish job. The fix is structural: dist/ holds only .whl and .tar.gz,
     and auxiliary files live in a separate artifact.
 
-These tests parse the workflow as text and assert that invariant is preserved.
-A future edit that reintroduces a non-distribution file into the PyPI upload
-directory must fail CI here, not on a real release tag.
+These tests parse the workflow both as text and as YAML syntax and assert
+that invariant is preserved. A future edit that reintroduces a
+non-distribution file into the PyPI upload directory, or that breaks the
+workflow's YAML syntax, must fail CI here, not on a real release tag.
 
 Run:  pytest tests/test_release_workflow_guards.py -v
 """
@@ -68,3 +69,53 @@ def test_no_pypi_token_in_workflow():
     text = _text()
     assert "password:" not in text
     assert "PYPI_TOKEN" not in text
+
+
+def test_workflow_yaml_is_valid_and_dependencies_consistent():
+    # PyYAML lives in the `[dev]` extra, not the runtime dependencies. Import
+    # it *inside* the test so a dev-extra-less collection of this file never
+    # explodes at import time; the guard simply reports a missing dependency.
+    import yaml  # noqa: F401  (used below via yaml.safe_load)
+
+    try:
+        parsed = yaml.safe_load(_text())
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        location = (
+            f"line {mark.line + 1}, column {mark.column + 1}"
+            if mark is not None
+            else "unknown line/column"
+        )
+        raise AssertionError(
+            f"release.yml is not valid YAML ({location}): {exc}"
+        ) from exc
+
+    assert isinstance(parsed, dict), "release.yml top level must be a mapping"
+    jobs = parsed.get("jobs") or {}
+    required_jobs = {"build", "publish-pypi", "github-release", "verify"}
+    missing = required_jobs - set(jobs)
+    assert not missing, f"release.yml jobs missing: {sorted(missing)}"
+
+    # Anti-drift, kept inside this item (no separate 8th test): both chains
+    # must pull `[dev]` so the YAML guard's own dependency is present at runtime.
+    ci_workflow = WORKFLOW.with_name("ci.yml")
+    for path in (WORKFLOW, ci_workflow):
+        install_lines = [
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if "pip install -e" in line
+        ]
+        assert install_lines, f"no editable install line found in {path.name}"
+        for line in install_lines:
+            # The approved line is `pip install -e ".[ui,video,dev]" pyarrow`:
+            # check `dev` is a member of the extras list, not a literal `[dev]`
+            # substring (which would fail for a multi-extra install).
+            assert ".[" in line and "]" in line, (
+                f"{path.name}: no extras list in install line: {line!r}"
+            )
+            start = line.index(".[") + 2
+            end = line.index("]", start)
+            extras = [item.strip() for item in line[start:end].split(",")]
+            assert "dev" in extras, (
+                f"{path.name} install line must include the 'dev' extra: {line!r}"
+            )

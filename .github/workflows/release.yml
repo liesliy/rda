@@ -24,7 +24,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install package with all dependencies
-        run: pip install -e ".[ui,video]" pyarrow pytest pytest-cov
+        run: pip install -e ".[ui,video,dev]" pyarrow
 
       - name: Verify tag version equals package version
         env:
@@ -160,7 +160,8 @@ jobs:
           (cd dist && sha256sum *.whl *.tar.gz) > checksums/SHA256SUMS.txt
 
       - name: Assert dist contains only distributable artifacts
-        run: python - <<'PY'
+        run: |
+          python - <<'PY'
           from pathlib import Path
 
           allowed = (".whl", ".tar.gz")
