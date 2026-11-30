@@ -1,10 +1,11 @@
 """Version consistency guard.
 
-RDA's version string is duplicated in three places that drifted apart in
-0.7.x: ``rda.__version__`` still said 0.7.2 while ``pyproject.toml`` said
-0.7.3, and the recommend API client hard-codes its own ``rda-cli/<ver>``
+RDA's version string is duplicated in places that drifted apart in 0.7.x:
+``rda.__version__`` still said 0.7.2 while ``pyproject.toml`` said 0.7.3,
+and the recommend API client hard-codes its own ``rda-cli/<ver>``
 User-Agent. Two releases shipped with that mismatch unnoticed, so this
-test pins all three to the same value.
+test pins the package version, README "current version" line, and the
+client User-Agent construction to the same value.
 """
 from __future__ import annotations
 
@@ -27,6 +28,20 @@ def test_dunder_version_matches_pyproject():
     assert __version__ == _pyproject_version(), (
         f"rda.__version__={__version__!r} but pyproject declares "
         f"{_pyproject_version()!r}"
+    )
+
+
+def _readme_zh_current_version() -> str:
+    text = (ROOT / "README_zh.md").read_text(encoding="utf-8")
+    match = re.search(r"\*\*当前版本：v([^*]+)\*\*", text)
+    assert match, "no '**当前版本：v...**' line found in README_zh.md"
+    return match.group(1)
+
+
+def test_readme_zh_current_version_matches_pyproject():
+    assert _readme_zh_current_version() == _pyproject_version(), (
+        f"README_zh current version={_readme_zh_current_version()!r} but "
+        f"pyproject declares {_pyproject_version()!r}"
     )
 
 

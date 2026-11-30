@@ -1,0 +1,212 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify tag and run full gates
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package with all dependencies
+        run: pip install -e ".[ui,video]" pyarrow pytest pytest-cov
+
+      - name: Verify tag version equals package version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          if not tag.startswith("v"):
+              raise SystemExit(f"release tag must start with v: {tag!r}")
+          tag_version = tag[1:]
+
+          pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+          match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE)
+          if not match:
+              raise SystemExit("no version = ... found in pyproject.toml")
+          pyproject_version = match.group(1)
+
+          dunder = Path("rda/__init__.py").read_text(encoding="utf-8")
+          dunder_match = re.search(r'^__version__\s*=\s*"([^"]+)"', dunder, re.MULTILINE)
+          if not dunder_match:
+              raise SystemExit("no __version__ = ... found in rda/__init__.py")
+          dunder_version = dunder_match.group(1)
+
+          readme = Path("README_zh.md").read_text(encoding="utf-8")
+          readme_match = re.search(r"\*\*当前版本：v([^*]+)\*\*", readme)
+          if not readme_match:
+              raise SystemExit("no current version line found in README_zh.md")
+          readme_version = readme_match.group(1)
+
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          headings = re.findall(
+              r"^##\s+(\d+\.\d+\.\d+)\s*-\s*\d{4}-\d{2}-\d{2}",
+              changelog,
+              re.MULTILINE,
+          )
+          if not headings:
+              raise SystemExit("no release heading found in CHANGELOG.md")
+          changelog_version = headings[0]
+
+          got = {
+              "tag": tag_version,
+              "pyproject": pyproject_version,
+              "rda.__version__": dunder_version,
+              "README_zh": readme_version,
+              "CHANGELOG": changelog_version,
+          }
+          if len(set(got.values())) != 1:
+              raise SystemExit(f"version mismatch: {got}")
+          print(f"version OK: {tag_version}")
+          PY
+
+      - name: Run invariant guard tests
+        run: python -m pytest tests/test_invariant_guards.py -v --tb=short
+
+      - name: Run full test suite
+        run: python -m pytest tests/ -v --tb=short
+
+      - name: Run golden regression explicitly
+        run: python -m pytest tests/golden/ -v --tb=short
+
+      - name: Run version and changelog guards explicitly
+        run: |
+          python -m pytest \
+            tests/test_version_consistency.py \
+            tests/test_changelog_order.py \
+            -v --tb=short
+
+  build:
+    name: Build release artifacts once
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tooling
+        run: pip install build twine
+
+      - name: Build wheel and sdist
+        run: python -m build --sdist --wheel --outdir dist
+
+      - name: Validate distribution metadata
+        run: python -m twine check dist/*
+
+      - name: Verify closed-source layer stays out of artifacts
+        run: |
+          python - <<'PY'
+          import glob
+          import tarfile
+          import zipfile
+
+          wheels = glob.glob("dist/*.whl")
+          sdists = glob.glob("dist/*.tar.gz")
+          if len(wheels) != 1:
+              raise SystemExit(f"expected exactly one wheel, got {wheels}")
+          if len(sdists) != 1:
+              raise SystemExit(f"expected exactly one sdist, got {sdists}")
+
+          forbidden_prefixes = ("server/", "engine_core")
+          wheel_names = zipfile.ZipFile(wheels[0]).namelist()
+          leaked = [
+              name for name in wheel_names
+              if any(name.startswith(prefix) for prefix in forbidden_prefixes)
+          ]
+          if leaked:
+              raise SystemExit(f"closed-source code leaked into wheel: {leaked}")
+
+          with tarfile.open(sdists[0], "r:gz") as tar:
+              sdist_names = tar.getnames()
+          leaked = [
+              name for name in sdist_names
+              if any(("/" + prefix) in name for prefix in forbidden_prefixes)
+          ]
+          if leaked:
+              raise SystemExit(f"closed-source code leaked into sdist: {leaked}")
+
+          print(f"artifacts clean: wheel={len(wheel_names)} files, sdist={len(sdist_names)} entries")
+          PY
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist
+          sha256sum *.whl *.tar.gz > SHA256SUMS.txt
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/robot-data-audit
+    permissions:
+      id-token: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish with Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    name: Create GitHub Release
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG_NAME" dist/* \
+            --title "$TAG_NAME" \
+            --generate-notes \
+            --verify-tag
