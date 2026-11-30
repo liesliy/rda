@@ -151,16 +151,41 @@ jobs:
           print(f"artifacts clean: wheel={len(wheel_names)} files, sdist={len(sdist_names)} entries")
           PY
 
-      - name: Generate SHA256SUMS
+      - name: Generate SHA256SUMS outside the PyPI upload directory
+        # Keep dist/ pure: only .whl and .tar.gz may live there. pypa's
+        # gh-action-pypi-publish validates every file in dist/ with twine,
+        # so auxiliary files (checksums, notes) must never be placed inside.
         run: |
-          cd dist
-          sha256sum *.whl *.tar.gz > SHA256SUMS.txt
+          mkdir -p checksums
+          (cd dist && sha256sum *.whl *.tar.gz) > checksums/SHA256SUMS.txt
+
+      - name: Assert dist contains only distributable artifacts
+        run: python - <<'PY'
+          from pathlib import Path
+
+          allowed = (".whl", ".tar.gz")
+          files = sorted(p for p in Path("dist").iterdir() if p.is_file())
+          bad = [p.name for p in files if not p.name.endswith(allowed)]
+          if bad:
+              raise SystemExit(f"non-distribution files in dist/: {bad}")
+          if len(files) != 2:
+              raise SystemExit(f"expected exactly one wheel and one sdist, got: {[p.name for p in files]}")
+          print("dist/ pure:", ", ".join(p.name for p in files))
+          PY
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: checksums/
           if-no-files-found: error
           retention-days: 90
 
@@ -180,11 +205,11 @@ jobs:
           name: dist
           path: dist
 
-      # The checksum file is a GitHub Release asset, not a Python distribution.
-      # pypa/gh-action-pypi-publish hands every file in dist/ to twine, which
-      # rejects unknown formats with InvalidDistribution.
-      - name: Remove non-distribution files from upload directory
-        run: rm -f dist/SHA256SUMS.txt
+      # Defense in depth: the build job already keeps dist/ pure, but verify
+      # again here so a future workflow edit cannot silently reintroduce a
+      # non-distribution file into the PyPI upload directory.
+      - name: Verify PyPI upload directory is pure
+        run: python -m twine check dist/*
 
       - name: Publish with Trusted Publishing
         uses: pypa/gh-action-pypi-publish@release/v1
@@ -204,15 +229,19 @@ jobs:
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
-          name: dist
-          path: dist
+          pattern: "{dist,checksums}"
+          merge-multiple: false
+          path: artifacts
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG_NAME" dist/* \
+          gh release create "$TAG_NAME" \
+            artifacts/dist/*.whl \
+            artifacts/dist/*.tar.gz \
+            artifacts/checksums/SHA256SUMS.txt \
             --title "$TAG_NAME" \
             --generate-notes \
             --verify-tag

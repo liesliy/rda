@@ -126,6 +126,7 @@ python -m pytest tests/test_invariant_guards.py -v --tb=short
 python -m pytest tests/ -v --tb=short
 python -m pytest tests/golden/ -v --tb=short
 python -m pytest tests/test_version_consistency.py tests/test_changelog_order.py -v --tb=short
+python -m pytest tests/test_release_workflow_guards.py -v --tb=short
 python -m build --sdist --wheel --outdir dist
 python -m twine check dist/*
 ```
@@ -164,17 +165,25 @@ build:
   - 只构建一次 sdist + wheel
   - twine check
   - 闭源码泄漏检查
-  - 生成 SHA256SUMS.txt
-  - 上传 artifacts
+  - 生成 SHA256SUMS.txt 到 checksums/（不在 dist/ 内）
+  - 断言 dist/ 只含 .whl 和 .tar.gz
+  - 上传 dist 与 checksums 两个 artifacts
 
 publish-pypi:
-  - 下载同一批 artifacts
+  - 只下载 dist artifact
+  - 上传前再跑一次 twine check（兜底）
   - Trusted Publishing 上传 PyPI
 
 github-release:
   - PyPI 成功后创建 GitHub Release
-  - 上传 wheel / sdist / SHA256SUMS.txt
+  - 从 dist + checksums 两个 artifact 上传 wheel / sdist / SHA256SUMS.txt
 ```
+
+> **关键不变量（v0.12.7 事故后固化）**：PyPI 上传目录 `dist/` 只能含 `.whl` 和 `.tar.gz`。
+> `pypa/gh-action-pypi-publish` 会用 twine 校验目录内**每个文件**，任何非发行文件
+> （校验和、说明文件等）都会触发 `InvalidDistribution` 使发布失败。校验和必须放到
+> `checksums/` 独立 artifact。此不变量由 `tests/test_release_workflow_guards.py`
+> 在 CI 中守卫；改动 workflow 后必须跑该测试。
 
 ## 5. 发布后验证
 
@@ -197,9 +206,25 @@ rda --version
 |---|---|---|
 | verify | 测试失败 | 不继续发布；修复 main 后重新打 tag。若 tag 还没成功发布，可由用户删除错误 tag 后重建 |
 | build | 构建/泄漏检查失败 | 修 main 后重新打 tag；不要手工上传 |
+| publish-pypi | `InvalidDistribution: Unknown distribution format: 'XXX'` | dist/ 混入了非发行文件（如 `SHA256SUMS.txt`）。确认该文件生成在 `checksums/` 而非 `dist/`；本地跑 `tests/test_release_workflow_guards.py` 后修 workflow、重打 tag（见 v0.12.7 事故） |
 | publish-pypi | OIDC 配置错误 | 修 PyPI trusted publisher 或 GitHub `pypi` environment，再 rerun failed job |
 | publish-pypi | PyPI 已有同名版本 | PyPI 版本不可覆盖；必须换下一个版本，不要再上传同版本 |
 | github-release | GitHub Release 创建失败 | PyPI 通常已经成功；只 rerun `github-release` job，不要重跑 PyPI |
+
+### 6.1 改了 workflow 之后怎么让它生效（v0.12.7 事故）
+
+GitHub Actions 的 **re-run failed jobs 读取的是原 run 对应 commit 里的 workflow 文件**，
+不是 main 上的最新版。因此：
+
+- 只把 workflow 修复 push 到 main，再点 re-run → **修复不会生效**，会原样再失败一次。
+- 要让 workflow 改动生效，必须让发布 tag 指向含修复的 commit：删除旧 tag（本地 + 远端）、
+  在修复 commit 上重建 tag、重新 push tag 触发一次全新 run。
+- 仅当 **PyPI 无该版本、GitHub Release 未创建** 时移动 tag 才安全（无外部占用）；
+  若 PyPI 已上传成功则绝不能移动 tag，只能发下一个版本。
+- 判断顺序：先查 `https://pypi.org/pypi/<package>/<version>/json` 和 GitHub Release API，
+  确认无占用，再移动 tag。
+
+这个规则同样适用于 `ci.yml` 等任何由 tag/特定 commit 触发的 workflow 调试。
 
 ## 7. 禁止事项
 
