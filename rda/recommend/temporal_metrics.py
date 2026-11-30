@@ -35,7 +35,11 @@ import warnings
 import numpy as np
 
 from rda.io.schema import EpisodeData
-from rda.metrics.motion import IDLE_FALLBACK_RATIO, select_idle_threshold
+from rda.metrics.motion import (
+    IDLE_FALLBACK_RATIO,
+    has_non_finite_motion,
+    select_idle_threshold,
+)
 
 # REQ-3 (v0.6.0): minimum length of a consecutive non-idle segment for it
 # to count as "usable" in usable_retention_ratio. Aligned with openpi's
@@ -131,6 +135,14 @@ def compute_idle_mask(
         return None, {"reason": "non_finite_values"}
 
     motion = np.linalg.norm(delta, axis=1)
+
+    # FIX-20261126-02 (AC-2): motion-layer defence, same shared predicate as
+    # the audit path so the two can never diverge. delta-level finite values
+    # can still overflow to inf under np.linalg.norm; reject before threshold
+    # selection so no inflated idle/active ratio is produced. The delta-level
+    # finite check above is preserved unchanged (AC-2(b)).
+    if has_non_finite_motion(motion):
+        return None, {"reason": "non_finite_motion_after_norm"}
 
     # Threshold selection — shared with IdleRatioMetric (v0.12.3)
     if mad_multiplier is not None:

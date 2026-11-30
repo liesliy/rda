@@ -24,6 +24,53 @@ Dataset-level idle statistics: median idle ratio and effective motion ratio (1 -
 
 `motion` 定义为 action 逐帧差分的跨关节 L2 范数。
 
+## 非有限 motion 的阈值防御语义（v0.12.x，2026-11-26 实测）
+
+> 适用版本：`0.12.6`（HEAD `8b7d68d`，FIX-20261126-02 未 bump 版本）。
+> 来源：QA 独立验收报告 `agent-work/active/FIX-20261126-02/evidence/qa-acceptance.md`
+> 与 `qa-independent-check.out.txt`（2026-11-26 14:08 +0800，功能验收通过，
+> 退出码均 0）；文中函数/判据标识符由知识管理于 2026-11-26 现取代码核对。
+
+本次修复改变 `idle_ratio` / EMR 对**非有限输入**的防御语义；有限输入行为
+逐值不变（见「回归不变」）。三点变化：
+
+1. **直方图与分母同源**：`_find_bimodal_gap` 的 `frac = hist[i]/total` 与
+   `low_frac = low_cluster_count/total` 中，`total` 由未过滤的 `motion.size`
+   改为 `finite_motion.size`，使直方图与分母同源。构造输入
+   `[0]*30+[nan]+[1]*29`（size=60、finite=59）实测 `frac_bin0` 由 `0.5`
+   （旧分母 60）变为 `0.508474576271`（新分母 59）；可观测行为差异构造
+   `[0]*30+[1.0]*2+[nan]*68`（size=100、finite=32）由 `gap=None`（旧分母
+   `2/100 < 2%`，谷底不退出）变为 `gap=0.0666667`（新分母 `2/32 > 2%`）。
+   **勘误（2026-11-26 14:05 总控）**：立项时"修复后 gap≈0.0678"系错误推算、
+   已作废；`gap = bin_edges[i+1]` 只依赖 `(0, max_motion)` 与 `num_bins`，与
+   分母无关，合同字面输入修复前后均为 `0.0666666666667`。
+2. **阈值选择入口过滤**：`select_idle_threshold` 入口过滤非有限 `motion`，
+   使 `inf` 不再进入阈值选择。
+3. **norm 后对称拒绝**：`motion = np.linalg.norm(delta, axis=1)` 会溢出 ——
+   实测 `delta=np.full((60,2),1.5e308)` 时 `delta_all_finite=True`、
+   `motion_all_finite=False`（含 `inf`）。audit 端 `IdleRatioMetric.compute`
+   与 recommend 端 `compute_idle_mask` 在 norm 之后共用同一判据
+   `has_non_finite_motion`（`rda/metrics/motion.py`）对称拒绝：
+   - audit：`status=exclude`、reason 含 `motion_overflow_non_finite (60
+     frames non-finite after norm)`、measurement 无 EMR；
+   - recommend：`mask=None`、`info={'reason': 'non_finite_motion_after_norm'}`、
+     `compute_temporal_sufficiency=None`；
+   - 共享阈值选择器在有限输入上仍返回有限值（实测 `thr=1e-06`、
+     `method=floor`、`finite=True`）。
+   两端**既有 delta 层检查及其判定保持不变**（AC-2(b)）：`delta` 本身含
+   NaN/Inf 时 audit 仍 `EXCLUDE`（reason 含 `non_finite_values_in_action`）、
+   recommend 仍 `(None, {"reason": "non_finite_values"})`，HEAD 与修复后逐字
+   一致。
+
+**回归不变（AC-3，QA 实测 ALL_SAME）**：有限输入三路径阈值/方法/EMR 与
+修复前逐值相同 —— `bimodal_gap` `thr=0.00133333333333` / `emr=0.5`、
+`median_ratio` `thr=0.055` / `emr=1`、`floor` `thr=1e-06` / `emr=0`，且
+audit == recommend。门禁：全量 `490 passed / 7 skipped`、invariants
+`8 passed`、golden `11 passed`、新增测试 `13 passed`、四态专项 `35 passed`
+（2026-11-26 QA 复跑，退出码均 0）。四态判定、报告 schema 1.5、
+`FROZEN_EPISODE_EMR_THRESHOLD = 0.02`、`EMR = 1 - idle_ratio` 及
+INV-003/004/005/006/007/008/009/011 均未由本任务改变。
+
 ## v0.12.3 修复：`3 × MAD` 回退把连续运动判成"大部分时间没动"
 
 ### 缺陷

@@ -71,6 +71,24 @@ See [`docs/MVP_PRODUCT_SPEC.md`](docs/MVP_PRODUCT_SPEC.md) for full metric defin
 
 ---
 
+## Known Limitations
+
+- **Non-default LeRobot path templates (v2.x / v3.0) are not supported.**
+  RDA assumes LeRobot's default on-disk layout: it hard-codes data/video file
+  paths and does not read the `data_path` / `video_path` templates declared in
+  `info.json`. A dataset using an official but non-default template — for
+  example behavior-1k's
+  `data/task-{episode_chunk:04d}/episode_{episode_index:08d}.parquet` — is not
+  loaded correctly: the loader yields **0 episodes** (silent data loss), while
+  `rda conform` still sees the files through its `**/*.parquet` glob fallback.
+  The two subsystems can therefore disagree about whether the dataset contains
+  any episodes. Datasets using the standard default layout are unaffected.
+  Until template resolution is implemented, re-export non-default-layout
+  datasets into the default layout before auditing them. (Characterized
+  2026-11-26.)
+
+---
+
 ## Metrics
 
 | Tier | Metric | Detects | Cross-platform? |

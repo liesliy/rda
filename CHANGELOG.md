@@ -1,5 +1,80 @@
 # Changelog
 
+## Unreleased
+
+> 对应 FIX-20261126-01（LeRobot v2.1 兼容性修复，方案 B）。
+> **版本号未 bump**：`pyproject.toml` 与 `rda/__init__.py` 仍为 `0.12.6`；
+> 是否发版、何时发版、是否升版本号由发布检查专家与用户决定，本条目不引入新版本号。
+
+### Fixed
+- **LeRobot v2.1 `episodes.jsonl` 的 `tasks` 为字符串时 `task_description` 丢失（P2）**。
+  `iter_episodes` 的 v2.x 分支原先仅在 `tasks` 为单元素 `list` 时注入
+  `task_description`，字符串变体被静默忽略（真实数据集 `lerobot_pusht` 即此变体）。
+  现于回退链末位新增字符串分支：在无 `tasks.jsonl` 映射、parquet 无 `task_index`
+  列时，直接把字符串作为 `task_description`；`tasks.jsonl` 映射优先、单元素 list、
+  None/缺失/多元素/空串行为不变（AC-1~AC-3）。真实 pusht 首个 episode 由
+  `task_description=None` 变为 `'pusht_seed_0'`（2026-11-26 QA 独立实测，退出码 0）。
+- 新增 `tests/test_lerobot_v21_variants.py`：7 参数化 case（字符串/单元素 list/
+  None/缺失/多元素/空串/tasks.jsonl 优先）+ 1 个真实数据 skipif 端到端 case（本机
+  实测 `1 passed, 7 deselected`，非 skipped）。全量回归由基线 **469 passed /
+  7 skipped** 增至 **477 passed / 7 skipped**（+8 为新增测试，skipped 不变；
+  2026-11-26 现取现查，QA 验收报告与知识管理复核一致）。判定语义、四态（含
+  UNVERIFIABLE）、报告 schema 1.5 与全部 INV-xxx 未改；golden 11 passed、
+  invariants 8 passed、四态专项 24 passed（2026-11-26，QA 验收报告 AC-7）。
+
+### Known Limitations
+- **LeRobot v2.x/v3.0 非默认 `data_path` / `video_path` 路径模板不受支持（P1）**。
+  RDA 将路径命名硬编码为 LeRobot 默认布局，不读取 `info.json` 的 `data_path` /
+  `video_path` 模板。数据集若使用官方允许的非默认模板（如 behavior-1k 的
+  `data/task-{episode_chunk:04d}/episode_{episode_index:08d}.parquet`），loader
+  产出 **0 episode**（静默丢数据），而 conform 因 `**/*.parquet` 兜底仍能看到数据，
+  两套子系统结论矛盾；标准默认布局不受影响。用户已批准方案 B：本项不修复，记为
+  已知限制。详见 README「Known Limitations」。
+
+> 对应 FIX-20261126-02（idle_ratio / EMR 对非有限输入的阈值防御语义修复）。
+> **版本号未 bump**：`pyproject.toml` 与 `rda/__init__.py` 仍为 `0.12.6`；
+> HEAD `8b7d68d`。是否发版、何时发版、是否升版本号由发布检查专家与用户决定，
+> 本条目不引入新版本号。来源：`agent-work/active/FIX-20261126-02/evidence/qa-acceptance.md`
+> （QA 独立验收通过，2026-11-26 14:08 +0800）。
+
+### Fixed
+- **`_find_bimodal_gap` 直方图与分母不同源**：`frac = hist[i]/total` 与
+  `low_frac = low_cluster_count/total` 的分母由未过滤的 `motion.size` 改为
+  `finite_motion.size`，使直方图与分母同源。构造输入 `[0]*30+[nan]+[1]*29`
+  实测 `frac_bin0` 由 `0.5`（60）变为 `0.508474576271`（59）；行为差异构造
+  `[0]*30+[1.0]*2+[nan]*68` 的 gap 由 `None`（旧分母 `2/100`）变为
+  `0.0666667`（新分母 `2/32 > 2%`）。勘误（2026-11-26 14:05）：立项"修复后
+  gap≈0.0678"系错误推算、作废，合同字面输入 gap 前后均 `0.0666666666667`。
+- **motion 层缺非有限防御，`inf` 污染阈值 / 虚高 EMR**：`motion = np.linalg.norm(delta,
+  axis=1)` 在 `delta` 全有限时仍可溢出（实测 `delta=1.5e308` →
+  `delta_all_finite=True`、`motion_all_finite=False`）。`select_idle_threshold`
+  入口过滤非有限 `motion`；audit 端 `IdleRatioMetric.compute` 与 recommend 端
+  `compute_idle_mask` 在 norm 后共用判据 `has_non_finite_motion` 对称拒绝：
+  audit → `EXCLUDE`（reason 含 `motion_overflow_non_finite (60 frames non-finite
+  after norm)`，measurement 无 EMR），recommend → `(None, {'reason':
+  'non_finite_motion_after_norm'})`。两端**既有 delta 层检查及判定不变**
+  （AC-2(b)，HEAD 与修复后逐字一致）。详见
+  `docs/provenance/idle_ratio/algorithm.md`。
+- 新增 `tests/test_motion_nonfinite_fix.py` 13 项（真实复现构造、无
+  placeholder）；有限输入三路径阈值/方法/EMR 逐值不变（AC-3，QA 复现
+  ALL_SAME）。全量回归由 **477 passed / 7 skipped** 增至 **490 passed /
+  7 skipped**（+13；2026-11-26 QA 现取现查），invariants 8 passed、golden
+  11 passed、四态专项 35 passed，退出码均 0。四态判定、报告 schema 1.5、
+  `FROZEN_EPISODE_EMR_THRESHOLD = 0.02`、`EMR = 1 - idle_ratio` 与全部
+  INV-xxx 未改。
+
+### Known Limitations
+- **audit reason 中 `non_finite_values_in_action` 的帧数可为负（显示瑕疵，P3）**。
+  例如 `non_finite_values_in_action (-50 frames contain NaN/Inf)`（来源：QA
+  报告 `evidence/qa-acceptance.md` AC-2(b) 与 `qa-independent-check.out.txt`
+  第 37–38 行，2026-11-26 14:08 +0800）。根因为 HEAD 既有的 `nan_count`
+  运算符优先级问题：`rda/metrics/motion.py` 中
+  `int(~np.isfinite(delta).any(axis=1).sum())` 的 `~` 作用于 `.sum()` 的
+  整数结果。**非本任务引入**；本任务按 AC-2(b)「既有行为不变」要求未修该
+  delta 层 reason 字符串，故帧数为负的现象在修复后仍存在。不影响 verdict /
+  availability（EXCLUDE 判定与 AVAILABLE 状态均正确），仅为 reason 文本显示
+  瑕疵。留待后续独立任务修复。
+
 ## 0.12.6 - 2026-11-24
 
 ### Fixed

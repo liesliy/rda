@@ -682,7 +682,11 @@ def _find_bimodal_gap(motion: np.ndarray,
     if max_motion <= abs_threshold_floor:
         return None
     hist, bin_edges = np.histogram(finite_motion, bins=num_bins, range=(0.0, max_motion))
-    total = motion.size
+    # FIX-20261126-02 (AC-1): the histogram counts ``finite_motion``, so the
+    # denominator must be that same finite population. Using the raw
+    # ``motion.size`` (which still includes NaN/Inf) systematically deflated
+    # frac/low_frac and skewed bimodal-valley detection.
+    total = finite_motion.size
     low_cluster_count = 0
     threshold_candidate: Optional[float] = None
     in_valley = False
@@ -703,6 +707,24 @@ def _find_bimodal_gap(motion: np.ndarray,
             in_valley = False
             valley_min = float("inf")
     return None
+
+
+def has_non_finite_motion(motion: np.ndarray) -> bool:
+    """Single shared predicate for the motion-layer non-finite defence.
+
+    FIX-20261126-02 (AC-2): both the audit path
+    (:meth:`IdleRatioMetric.compute`) and the recommendation path
+    (:func:`rda.recommend.temporal_metrics.compute_idle_mask`) use this exact
+    predicate so they can never diverge. The delta-level finite checks in each
+    caller are intentionally left untouched.
+
+    This check exists because ``motion = np.linalg.norm(delta, axis=1)`` can
+    overflow to ``inf`` even when every ``delta`` sample is finite (e.g.
+    ``delta`` components near ``1.5e308``). Such non-finite motion would
+    corrupt the threshold and, since ``inf < threshold`` is always ``False``,
+    be counted as active — inflating the effective-motion ratio (EMR).
+    """
+    return not bool(np.all(np.isfinite(motion)))
 
 
 def select_idle_threshold(motion: np.ndarray,
@@ -736,6 +758,20 @@ def select_idle_threshold(motion: np.ndarray,
         ``(threshold, method)`` where method is ``bimodal_gap``,
         ``median_ratio`` or ``floor``.
     """
+    # FIX-20261126-02 (AC-2): motion-layer defence, centralised at this single
+    # shared entry so audit (IdleRatioMetric) and recommendation
+    # (compute_idle_mask) can never diverge. The delta-level finite checks in
+    # both callers are intentionally left untouched (AC-2(b)). Here we only
+    # guarantee that non-finite *motion* (e.g. inf from np.linalg.norm overflow
+    # on large-but-finite deltas) never enters threshold selection: filter to
+    # finite samples before any statistic is computed. All-finite inputs take
+    # the identical code path as before, so this is a no-op for them.
+    finite_mask = np.isfinite(motion)
+    if not np.all(finite_mask):
+        motion = motion[finite_mask]
+        if motion.size == 0:
+            return float(abs_threshold_floor), "floor"
+
     gap = _find_bimodal_gap(motion, num_bins=num_bins,
                             min_low_cluster_fraction=min_low_cluster_fraction,
                             abs_threshold_floor=abs_threshold_floor)
@@ -838,6 +874,22 @@ class IdleRatioMetric(MetricBase):
             )
 
         motion = np.linalg.norm(delta, axis=1)
+
+        # FIX-20261126-02 (AC-2): motion-layer defence. delta-level finite
+        # values can still overflow to inf under np.linalg.norm. Reject here
+        # so no inflated EMR is ever produced; the delta-level EXCLUDE above
+        # is preserved unchanged (AC-2(b)).
+        if has_non_finite_motion(motion):
+            bad = int(np.count_nonzero(~np.isfinite(motion)))
+            return MetricResult.make_exclude(
+                name=self.name,
+                reason=f"motion_overflow_non_finite ({bad} frames non-finite after norm)",
+                message=(
+                    f"Motion L2 norm overflowed to non-finite values in {bad} frames; "
+                    "idle ratio cannot be computed reliably."
+                ),
+                details={"non_finite_motion_frames": bad, "total_frames": T},
+            )
 
         # Threshold selection (v0.12.3): shared with rda.recommend.temporal_metrics
         # so the audit and the recommendation engine can never diverge again.

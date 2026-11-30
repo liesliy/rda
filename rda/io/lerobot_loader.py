@@ -1228,14 +1228,20 @@ def iter_episodes(
                         ep.meta["video_features"] = v21_vf
                     # Task description: prefer the declared tasks.jsonl
                     # mapping (keyed by the per-frame task_index); fall back
-                    # to the episode's own single-element "tasks" list in
-                    # episodes.jsonl.
+                    # to the episode's own "tasks" value in episodes.jsonl.
+                    # The official v2.x schema stores a single-element list,
+                    # but some community v2.1 exports store a plain string.
+                    # A non-empty string is taken as-is; empty/missing/None
+                    # values and multi-element lists are left untouched so no
+                    # description is fabricated.
                     if tasks_map:
                         ti = ep.meta.get("task_index")
                         if ti is not None and int(ti) in tasks_map:
                             ep.meta["task_description"] = tasks_map[int(ti)]
                     elif isinstance(ep_row.get("tasks"), list) and len(ep_row["tasks"]) == 1:
                         ep.meta["task_description"] = str(ep_row["tasks"][0])
+                    elif isinstance(ep_row.get("tasks"), str) and ep_row["tasks"]:
+                        ep.meta["task_description"] = ep_row["tasks"]
                     ep.meta["fps"] = fps
                     yield ep
                 except (OSError, ValueError, KeyError, AttributeError) as e:
