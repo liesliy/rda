@@ -180,6 +180,12 @@ jobs:
           name: dist
           path: dist
 
+      # The checksum file is a GitHub Release asset, not a Python distribution.
+      # pypa/gh-action-pypi-publish hands every file in dist/ to twine, which
+      # rejects unknown formats with InvalidDistribution.
+      - name: Remove non-distribution files from upload directory
+        run: rm -f dist/SHA256SUMS.txt
+
       - name: Publish with Trusted Publishing
         uses: pypa/gh-action-pypi-publish@release/v1
 
