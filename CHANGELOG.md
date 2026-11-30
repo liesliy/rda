@@ -2,9 +2,8 @@
 
 ## Unreleased
 
-> 对应 FIX-20261126-01（LeRobot v2.1 兼容性修复，方案 B）。
-> **版本号未 bump**：`pyproject.toml` 与 `rda/__init__.py` 仍为 `0.12.6`；
-> 是否发版、何时发版、是否升版本号由发布检查专家与用户决定，本条目不引入新版本号。
+## 0.12.7 - 2026-11-30
+
 
 ### Fixed
 - **LeRobot v2.1 `episodes.jsonl` 的 `tasks` 为字符串时 `task_description` 丢失（P2）**。
@@ -30,12 +29,6 @@
   产出 **0 episode**（静默丢数据），而 conform 因 `**/*.parquet` 兜底仍能看到数据，
   两套子系统结论矛盾；标准默认布局不受影响。用户已批准方案 B：本项不修复，记为
   已知限制。详见 README「Known Limitations」。
-
-> 对应 FIX-20261126-02（idle_ratio / EMR 对非有限输入的阈值防御语义修复）。
-> **版本号未 bump**：`pyproject.toml` 与 `rda/__init__.py` 仍为 `0.12.6`；
-> HEAD `8b7d68d`。是否发版、何时发版、是否升版本号由发布检查专家与用户决定，
-> 本条目不引入新版本号。来源：`agent-work/active/FIX-20261126-02/evidence/qa-acceptance.md`
-> （QA 独立验收通过，2026-11-26 14:08 +0800）。
 
 ### Fixed
 - **`_find_bimodal_gap` 直方图与分母不同源**：`frac = hist[i]/total` 与
