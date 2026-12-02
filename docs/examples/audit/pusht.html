@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDA locked snapshot · lerobot/pusht</title>
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { font: 15px/1.55 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif; color:#1f2328; margin:0; background:#f6f8fa; }
+.wrap { max-width:960px; margin:24px auto 48px; padding:0 16px; }
+header { background:#1f2328; color:#fff; border-radius:10px; padding:22px 26px; margin-bottom:18px; }
+header h1 { margin:0 0 4px; font-size:21px; }
+header .sub { color:#9ea7b3; font-size:13px; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px; }
+.card { background:#fff; border:1px solid #d0d7de; border-radius:10px; padding:14px 16px; }
+.card .num { font-size:22px; font-weight:700; }
+.card .lbl { font-size:12px; color:#656d76; }
+section { background:#fff; border:1px solid #d0d7de; border-radius:10px; padding:18px 22px; margin-bottom:16px; }
+h2 { font-size:15px; margin:0 0 12px; color:#57606a; text-transform:uppercase; letter-spacing:.4px; }
+table { border-collapse:collapse; width:100%; font-size:13.5px; }
+th,td { text-align:left; padding:6px 10px; border-bottom:1px solid #eaeef2; }
+th { color:#656d76; font-weight:600; font-size:12.5px; }
+code { background:#f6f8fa; border-radius:4px; padding:1px 5px; font-size:12.5px; }
+.na { color:#8b949e; font-style:italic; }
+.foot { color:#8b949e; font-size:12px; margin-top:14px; }
+.note { background:#fff8c5; border-left:4px solid #d4a72c; padding:10px 14px; font-size:13px; border-radius:4px; }
+</style>
+</head>
+<body><div class="wrap">
+<header><h1>RDA locked snapshot · lerobot/pusht</h1><div class="sub">lerobot/pusht</div></header>
+<div class="cards">
+  <div class="card"><div class="num" style="color:#2da44e">3</div><div class="lbl">PASS (sampled)</div></div>
+  <div class="card"><div class="num" style="color:#bf8700">0</div><div class="lbl">REVIEW (sampled)</div></div>
+  <div class="card"><div class="num" style="color:#cf222e">0</div><div class="lbl">EXCLUDE (sampled)</div></div>
+  <div class="card"><div class="num">0.5</div><div class="lbl">Conform coverage</div></div>
+</div>
+
+<div class="note">Scope: 20 episodes / 2598 frames in the dataset;
+3 episodes audited in this run. PASS rate 1.0 applies to the
+sampled episodes only, not the full dataset.</div>
+<section><h2>Locked metadata</h2><table><tr><th>Dataset revision</th><td class="na">not available</td></tr><tr><th>Audit date</th><td>2026-12-02</td></tr><tr><th>Engine version</th><td>0.12.7</td></tr><tr><th>Report schema version</th><td>1.5</td></tr><tr><th>Coverage snapshot</th><td>total=12 · pass=4 · fail=2 · not_applicable=2 · undetermined=4 · mandatory_fail=2 · coverage=0.5</td></tr></table></section>
+<section><h2>Conform results (software-detectable checks)</h2>
+<p>Total 12 checks: 4 PASS,
+2 FAIL, 2 NOT_APPLICABLE,
+4 UNDETERMINED; mandatory_fail=2,
+coverage=0.5. These are technical judgements on software-detectable checks,
+not standard conformity certification.</p></section>
+<section><h2>Source note</h2><p>dataset_revision is null: directory is not a git repo and info.json has no revision field; codebase_version v2.1 is a format marker, not a data revision.</p>
+<p>codebase_version <code>v2.1</code> is a LeRobot format version marker, not a dataset revision.</p></section>
+
+<div class="foot">
+Locked audit snapshot · machine-readable ledger: <a href="audits.json">audits.json</a> ·
+Tool: <code>robot-data-audit</code> · Reproduce with the published package version shown above.
+<br>RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.
+</div>
+</div></body>
+</html>

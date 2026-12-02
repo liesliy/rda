@@ -1,0 +1,116 @@
+{
+  "ledger": "RDA Locked Audit Snapshots",
+  "updated": "2026-12-02T13:47:27+08:00",
+  "disclosure": "The audit tool is maintained by the author of this ledger. Several published findings are cases where the tool produced incorrect verdicts.",
+  "disclaimer": "RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.",
+  "schema_note": "This site-layer ledger is not the rda report schema. Fields dataset_revision / audited_at / tool_version / coverage_snapshot are site-layer locks; rda report schema is unchanged.",
+  "entries": [
+    {
+      "id": "pusht",
+      "name": "lerobot/pusht",
+      "page": "https://liesliy.github.io/rda/examples/audit/pusht.html",
+      "badge": "https://liesliy.github.io/rda/examples/audit/badge_pusht.svg",
+      "dataset_revision": null,
+      "dataset_version_marker": "v2.1",
+      "audited_at": "2026-12-02",
+      "tool_version": "0.12.7",
+      "report_schema_version": "1.5",
+      "coverage_snapshot": {
+        "total": 12,
+        "pass": 4,
+        "fail": 2,
+        "not_applicable": 2,
+        "undetermined": 4,
+        "mandatory_fail": 2,
+        "advisory_fail": 0,
+        "informational": 1,
+        "undetermined_metrics": [
+          "multimodal_time_base_unified",
+          "sensor_alignment_error_s",
+          "task_type_kinds",
+          "trajectory_hausdorff_ratio"
+        ],
+        "coverage": 0.5
+      },
+      "scope": {
+        "total_episodes": 20,
+        "total_frames": 2598,
+        "audited_episodes": 3,
+        "modalities": [
+          "state"
+        ]
+      },
+      "audit_summary": {
+        "total_episodes": 3,
+        "verdict_counts": {
+          "PASS": 3,
+          "REVIEW": 0,
+          "EXCLUDE": 0,
+          "UNVERIFIABLE": 0
+        },
+        "pass_rate": 1.0,
+        "exclude_episodes": [],
+        "review_episodes": [],
+        "unverifiable_episodes": []
+      },
+      "source": {
+        "dataset": "D:\\workbuddy-data\\exp4\\lerobot_pusht",
+        "raw_report": "metadata-extracted.json / pusht_0.12.7_report.json (in task evidence)",
+        "note": "dataset_revision is null: directory is not a git repo and info.json has no revision field; codebase_version v2.1 is a format marker, not a data revision."
+      }
+    },
+    {
+      "id": "agibot_rl",
+      "name": "AgiBotWorld2026 · real-robot RL (HG-DAgger, task_12192)",
+      "page": "https://liesliy.github.io/rda/examples/audit/agibot.html",
+      "badge": "https://liesliy.github.io/rda/examples/audit/badge_agibot.svg",
+      "dataset_revision": null,
+      "dataset_version_marker": null,
+      "audited_at": null,
+      "tool_version": "0.5.5",
+      "report_format_version": "0.2.0",
+      "coverage_snapshot": null,
+      "scope": {
+        "total_episodes": 10,
+        "total_frames": 23658,
+        "audited_episodes": 10,
+        "modalities": [
+          "images.head_depth",
+          "images.head_right_fisheye",
+          "images.head_left_fisheye",
+          "images.top_head",
+          "images.hand_right",
+          "images.hand_left",
+          "images.head_back_fisheye",
+          "state"
+        ]
+      },
+      "audit_summary": {
+        "total_episodes": 10,
+        "verdict_counts": {
+          "PASS": 0,
+          "REVIEW": 10,
+          "EXCLUDE": 0
+        },
+        "pass_rate": 0.0,
+        "exclude_episodes": [],
+        "review_episodes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "source": {
+        "raw_report": "D:\\workbuddy-data\\reports\\agibot_2026\\rda_audit_rl_hgdagger_realrobot.json",
+        "note": "数据集本体不在本机，未重跑；审计日期字段在历史报告中不存在，标为拿不到。"
+      }
+    }
+  ]
+}

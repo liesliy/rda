@@ -4,6 +4,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/robot-data-audit)](https://pypi.org/project/robot-data-audit/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+[![audit: lerobot/pusht](https://raw.githubusercontent.com/liesliy/rda/main/docs/examples/audit/badge_pusht.svg)](https://liesliy.github.io/rda/examples/audit/pusht.html) [![audit: AgiBotWorld2026 RL](https://raw.githubusercontent.com/liesliy/rda/main/docs/examples/audit/badge_agibot.svg)](https://liesliy.github.io/rda/examples/audit/agibot.html) · [all locked snapshots](https://liesliy.github.io/rda/examples/audit/)
+
 **Audit robot dataset quality. Local only.**
 
 RDA checks LeRobot-format datasets for data integrity, temporal consistency, and motion anomalies. It flags problematic episodes and reports what's wrong. RDA is a **diagnostic tool only** — it does not guarantee training success rate improvements.

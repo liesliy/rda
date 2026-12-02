@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDA locked snapshot · RDA Locked Audit Snapshots</title>
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { font: 15px/1.55 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif; color:#1f2328; margin:0; background:#f6f8fa; }
+.wrap { max-width:960px; margin:24px auto 48px; padding:0 16px; }
+header { background:#1f2328; color:#fff; border-radius:10px; padding:22px 26px; margin-bottom:18px; }
+header h1 { margin:0 0 4px; font-size:21px; }
+header .sub { color:#9ea7b3; font-size:13px; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px; }
+.card { background:#fff; border:1px solid #d0d7de; border-radius:10px; padding:14px 16px; }
+.card .num { font-size:22px; font-weight:700; }
+.card .lbl { font-size:12px; color:#656d76; }
+section { background:#fff; border:1px solid #d0d7de; border-radius:10px; padding:18px 22px; margin-bottom:16px; }
+h2 { font-size:15px; margin:0 0 12px; color:#57606a; text-transform:uppercase; letter-spacing:.4px; }
+table { border-collapse:collapse; width:100%; font-size:13.5px; }
+th,td { text-align:left; padding:6px 10px; border-bottom:1px solid #eaeef2; }
+th { color:#656d76; font-weight:600; font-size:12.5px; }
+code { background:#f6f8fa; border-radius:4px; padding:1px 5px; font-size:12.5px; }
+.na { color:#8b949e; font-style:italic; }
+.foot { color:#8b949e; font-size:12px; margin-top:14px; }
+.note { background:#fff8c5; border-left:4px solid #d4a72c; padding:10px 14px; font-size:13px; border-radius:4px; }
+</style>
+</head>
+<body><div class="wrap">
+<header><h1>RDA locked snapshot · RDA Locked Audit Snapshots</h1><div class="sub">Public, reproducible audit snapshots</div></header>
+
+
+<section><h2>Locked snapshots</h2><table>
+<tr><th>Dataset</th><th>Engine</th><th>Audit date</th><th>Dataset revision</th></tr>
+<tr><td><a href="pusht.html">lerobot/pusht</a></td><td>0.12.7</td><td>2026-12-02</td><td>not available</td></tr><tr><td><a href="agibot.html">AgiBotWorld2026 · real-robot RL (HG-DAgger, task_12192)</a></td><td>0.5.5</td><td>not available</td><td>not available</td></tr>
+</table></section>
+<section><h2>How to read</h2><p>Each snapshot locks four fields at audit time: dataset revision, audit date,
+engine version and coverage snapshot. A value of <span class="na">not available</span> means the source
+artifact does not contain it; it is never filled with a guess.</p></section>
+<div class="note">Disclosure: the audit tool is maintained by the author of this ledger. Findings are
+technical judgements, not certification. RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.</div>
+
+<div class="foot">
+Locked audit snapshot · machine-readable ledger: <a href="audits.json">audits.json</a> ·
+Tool: <code>robot-data-audit</code> · Reproduce with the published package version shown above.
+<br>RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.
+</div>
+</div></body>
+</html>
