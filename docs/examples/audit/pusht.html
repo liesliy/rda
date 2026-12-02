@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,14 +7,16 @@
 <style>
 :root{color-scheme:light;--ink:#1f2328;--muted:#656d76;--line:#d8dee4;--bg:#f6f8fa;--blue:#0969da;--green:#1a7f37;--amber:#9a6700;--red:#cf222e}
 *{box-sizing:border-box}
-body{font:15px/1.65 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);margin:0}
+body{font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,sans-serif;color:var(--ink);background:var(--bg);margin:0}
 a{color:var(--blue);text-decoration:none}
 a:hover{text-decoration:underline}
 .wrap{max-width:880px;margin:40px auto 64px;padding:0 22px}
+.langnav{display:flex;justify-content:flex-end;gap:6px;font-size:12px;color:var(--muted);margin-bottom:14px}
+.langnav b{color:var(--ink);font-weight:650}
 .masthead{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:26px}
-.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
-h1{font-size:28px;line-height:1.25;letter-spacing:-.02em;margin:8px 0}
-.dek{font-size:16px;color:#424a53;margin:0;max-width:64ch}
+.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:700}
+h1{font-size:28px;line-height:1.3;letter-spacing:-.01em;margin:8px 0}
+.dek{font-size:15.5px;color:#424a53;margin:0;max-width:64ch}
 .badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .pill{display:inline-flex;align-items:center;font-size:12px;font-weight:650;padding:5px 11px;border-radius:999px;background:#eaeef2;color:#424a53}
 .pill.good{background:#dafbe1;color:var(--green)}
@@ -22,16 +24,16 @@ h1{font-size:28px;line-height:1.25;letter-spacing:-.02em;margin:8px 0}
 .pill.bad{background:#ffebe9;color:var(--red)}
 .pill.small{font-size:11px;padding:3px 9px}
 .lead{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;padding:20px 24px;margin-bottom:22px}
-.lead h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.lead h2{font-size:12px;letter-spacing:.1em;color:var(--muted);margin:0 0 12px;font-weight:700}
 .lead p{margin:0 0 10px;font-size:15.5px}
 .lead p:last-child{margin-bottom:0}
 .facts{display:flex;gap:8px 26px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:16px;padding-top:14px;font-size:13px;color:var(--muted)}
 .facts b{color:var(--ink);font-weight:650}
 section{margin-bottom:28px}
-h2.sec{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:9px;margin:0 0 14px}
+h2.sec{font-size:12px;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:9px;margin:0 0 14px;font-weight:700}
 .finding{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin-bottom:10px}
 .finding .top{display:flex;align-items:center;gap:10px;margin-bottom:7px}
-.sev{font-size:10px;font-weight:800;letter-spacing:.08em;padding:3px 8px;border-radius:4px;text-transform:uppercase}
+.sev{font-size:11px;font-weight:800;padding:3px 9px;border-radius:4px}
 .sev.high{background:#ffebe9;color:var(--red)}
 .sev.medium{background:#fff8c5;color:var(--amber)}
 .sev.low{background:#ddf4ff;color:#0550ae}
@@ -50,7 +52,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:var(--c)}
 .provenance{background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:6px 18px 14px}
 .provenance table{border:none;background:transparent;font-size:13px}
-.provenance th{width:190px;background:transparent}
+.provenance th{width:170px;background:transparent}
 code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef1f4;padding:1px 5px;border-radius:4px}
 .na{color:#8b949e;font-style:italic}
 .hint{font-size:12.5px;color:var(--muted);margin:10px 0 0}
@@ -63,16 +65,17 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#
 </style>
 </head>
 <body><div class="wrap">
+<nav class="langnav">语言 / Language：<b>中文</b> · <a href="en/pusht.html">English</a></nav>
 <header class="masthead">
-  <div class="eyebrow">Locked audit snapshot · public report</div>
+  <div class="eyebrow">锁定审计快照 · 公开报告</div>
   <h1>lerobot/pusht</h1>
-  <p class="dek">A reproducible snapshot of software-detectable data-quality checks, with the evidence behind every finding.</p>
-  <div class="badges"><span class="pill good">3/3 sampled PASS</span><span class="pill">engine 0.12.7</span><span class="pill">2026-12-02</span></div>
+  <p class="dek">软件可检测数据质量检查的可复现快照，每一项发现都附带证据。</p>
+  <div class="badges"><span class="pill good">3/3 抽样 PASS</span><span class="pill">引擎 0.12.7</span><span class="pill">2026-12-02</span></div>
 </header>
-<div class="lead"><h2>At a glance</h2><p>All 3 of 3 audited episodes PASS the software-detectable checks.</p><p>The strongest risk signal is <b>Action discontinuity</b> (high significance, 2 of 3 episodes).</p><p>Of 12 software-detectable checks, 4 PASS, 2 FAIL, 4 UNDETERMINED and 2 NOT_APPLICABLE; 2 mandatory failures were found.</p><div class="facts"><span><b>Dataset</b> 20 episodes · 2,598 frames</span><span><b>Audited</b> 3 episodes (15% of dataset)</span><span><b>Engine</b> robot-data-audit 0.12.7</span><span><b>Audit date</b> 2026-12-02</span></div></div><section><h2 class="sec">Findings · ranked by significance</h2><article class="finding"><div class="top"><span class="sev high">high</span><h3>Action discontinuity</h3></div><p class="desc">Observed action discontinuity: 8 spike(s) across 2 episode(s) (67%); statistical risk signal, not confirmed corruption</p><div class="meta">Statistical risk signal · affects 2 of 3 episodes · <code>action_discontinuity</code></div></article><article class="finding"><div class="top"><span class="sev medium">medium</span><h3>State-space occupancy</h3></div><p class="desc">State-space occupancy: median = 3.2% across episodes (3/3 episodes)</p><div class="meta">Statistical risk signal · affects 3 of 3 episodes · <code>state_space_occupancy</code></div></article><article class="finding"><div class="top"><span class="sev medium">medium</span><h3>Low effective motion</h3></div><p class="desc">Observed low effective motion: median 9.4% effective motion (90.6% idle); statistical risk signal</p><div class="meta">Statistical risk signal · affects 3 of 3 episodes · <code>idle_ratio</code></div></article><article class="finding"><div class="top"><span class="sev low">low</span><h3>Acceleration spikes</h3></div><p class="desc">Observed extreme acceleration spikes: 2 across 1 episode(s); statistical risk signal</p><div class="meta">Statistical risk signal · affects 1 of 3 episodes · <code>velocity_acceleration</code></div></article><article class="finding"><div class="top"><span class="sev info">info</span><h3>Sensor synchronization</h3></div><p class="desc">Sensor sync: N/A (no per-stream timestamps in any episode)</p><div class="meta">Could not verify · affects 0 of 3 episodes · <code>sensor_synchronization</code></div></article><p class="hint">Risk signals are statistical hints from software-detectable checks. They are not confirmed corruption and not conformity certification.</p></section><section><h2 class="sec">Episode-level evidence</h2><table><tr><th>Episode</th><th>Task</th><th>Verdict</th><th class="num">Frames</th><th>Flagged checks</th></tr><tr><td>0</td><td>pusht_seed_0</td><td><span class="pill good small">PASS</span></td><td class="num">161</td><td>Low effective motion</td></tr><tr><td>1</td><td>pusht_seed_1</td><td><span class="pill good small">PASS</span></td><td class="num">118</td><td><span class="na">none</span></td></tr><tr><td>2</td><td>pusht_seed_2</td><td><span class="pill good small">PASS</span></td><td class="num">141</td><td>Low effective motion</td></tr></table><p class="hint">Flagged checks are those marked REVIEW or FAIL. Checks marked "not applicable" are excluded — they are not failures.</p></section><section><h2 class="sec">Software-detectable checks</h2><p class="hint">Check-level states use a different vocabulary from the episode verdicts above: an episode can receive PASS overall while individual checks FAIL or stay UNDETERMINED.</p><div class="bar"><i style="width:33.33%;background:#1a7f37" title="PASS: 4"></i><i style="width:16.67%;background:#cf222e" title="FAIL: 2"></i><i style="width:16.67%;background:#d0d7de" title="NOT_APPLICABLE: 2"></i><i style="width:33.33%;background:#bf8700" title="UNDETERMINED: 4"></i></div><div class="legend"><span style="--c:#1a7f37">PASS · 4</span><span style="--c:#cf222e">FAIL · 2</span><span style="--c:#d0d7de">NOT APPLICABLE · 2</span><span style="--c:#bf8700">UNDETERMINED · 4</span></div><p class="hint">12 checks · 2 mandatory FAIL · coverage 0.5. NOT_APPLICABLE is not a failure and UNDETERMINED is not a pass. These are technical judgements on software-detectable checks, not standard conformity certification.</p></section><section><h2 class="sec">Provenance · locked at audit time</h2><div class="provenance"><table><tr><th>Dataset revision</th><td><span class="na">not available</span></td></tr><tr><th>Audit date</th><td>2026-12-02</td></tr><tr><th>Engine version</th><td>0.12.7</td></tr><tr><th>Report schema version</th><td>1.5</td></tr><tr><th>Coverage snapshot</th><td>total=12 · pass=4 · fail=2 · not_applicable=2 · undetermined=4 · mandatory_fail=2 · coverage=0.5</td></tr></table><p class="hint">dataset_revision is null: directory is not a git repo and info.json has no revision field; codebase_version v2.1 is a format marker, not a data revision.</p></div></section><section><h2 class="sec">Appendix · machine-readable report</h2><p><a href="reports/pusht_0.12.7_report.json">Download complete audit JSON (pusht_0.12.7_report.json)</a> — per-metric measurements, three-layer aggregates and all raw fields. Site copy has local filesystem paths redacted; all audit values are unchanged.</p></section>
+<div class="lead"><h2>概览</h2><p>受审的 3 集全部判定为 PASS。</p><p>最强风险信号是 <b>动作不连续</b>（高严重程度，影响 2/3 集）。</p><p>12 项软件可检测检查：4 项 PASS、2 项 FAIL、4 项 UNDETERMINED、2 项 NOT_APPLICABLE；其中 2 项为强制性未通过。</p><div class="facts"><span><b>数据集</b> 20 集 · 2,598 帧</span><span><b>审计范围</b> 3 集（占数据集 15%）</span><span><b>引擎</b> robot-data-audit 0.12.7</span><span><b>审计日期</b> 2026-12-02</span></div></div><section><h2 class="sec">发现 · 按严重程度排序</h2><article class="finding"><div class="top"><span class="sev high">高</span><h3>动作不连续</h3></div><p class="desc">观察到动作不连续：8 次突变，涉及 2 集（67%）；统计风险信号，未确认为数据损坏</p><div class="meta">统计风险信号 · 影响 3 集中的 2 集 · <code>action_discontinuity</code></div></article><article class="finding"><div class="top"><span class="sev medium">中</span><h3>状态空间覆盖</h3></div><p class="desc">状态空间覆盖：各集中位数 3.2%（3/3 集）</p><div class="meta">统计风险信号 · 影响 3 集中的 3 集 · <code>state_space_occupancy</code></div></article><article class="finding"><div class="top"><span class="sev medium">中</span><h3>有效运动不足</h3></div><p class="desc">观察到有效运动不足：有效运动中位数 9.4%（90.6% 静止）；统计风险信号</p><div class="meta">统计风险信号 · 影响 3 集中的 3 集 · <code>idle_ratio</code></div></article><article class="finding"><div class="top"><span class="sev low">低</span><h3>加速度突变</h3></div><p class="desc">观察到极端加速度突变：2 次，涉及 1 集；统计风险信号</p><div class="meta">统计风险信号 · 影响 3 集中的 1 集 · <code>velocity_acceleration</code></div></article><article class="finding"><div class="top"><span class="sev info">提示</span><h3>传感器同步</h3></div><p class="desc">传感器同步：不适用（所有集均无逐流时间戳）</p><div class="meta">无法验证 · 影响 3 集中的 0 集 · <code>sensor_synchronization</code></div></article><p class="hint">风险信号是软件可检测检查给出的统计提示，既非已确认的数据损坏，也不构成标准符合性认证。描述译自原始报告，数字与术语保留原文。</p></section><section><h2 class="sec">逐集证据</h2><table><tr><th>集</th><th>任务</th><th>判定</th><th class="num">帧数</th><th>标记项</th></tr><tr><td>0</td><td>pusht_seed_0</td><td><span class="pill good small">PASS</span></td><td class="num">161</td><td>有效运动不足</td></tr><tr><td>1</td><td>pusht_seed_1</td><td><span class="pill good small">PASS</span></td><td class="num">118</td><td><span class="na">无</span></td></tr><tr><td>2</td><td>pusht_seed_2</td><td><span class="pill good small">PASS</span></td><td class="num">141</td><td>有效运动不足</td></tr></table><p class="hint">标记项指状态为 REVIEW 或 FAIL 的检查；状态为 NOT_APPLICABLE（不适用）的项不计入，因为它们不是失败。</p></section><section><h2 class="sec">软件可检测检查</h2><p class="hint">检查项状态与上方的逐集判定使用不同词汇：单集整体判定为 PASS 时，个别检查项仍可能 FAIL 或保持 UNDETERMINED。</p><div class="bar"><i style="width:33.33%;background:#1a7f37" title="PASS: 4"></i><i style="width:16.67%;background:#cf222e" title="FAIL: 2"></i><i style="width:16.67%;background:#d0d7de" title="NOT_APPLICABLE: 2"></i><i style="width:33.33%;background:#bf8700" title="UNDETERMINED: 4"></i></div><div class="legend"><span style="--c:#1a7f37">通过（PASS）· 4</span><span style="--c:#cf222e">未通过（FAIL）· 2</span><span style="--c:#d0d7de">不适用（NOT_APPLICABLE）· 2</span><span style="--c:#bf8700">无法确定（UNDETERMINED）· 4</span></div><p class="hint">共 12 项检查 · 2 项强制性未通过 · 覆盖度 0.5。NOT_APPLICABLE（不适用）不等于未通过，UNDETERMINED（无法确定）不等于通过。这些是软件可检测检查的技术判断，不构成标准符合性认证。</p></section><section><h2 class="sec">溯源 · 审计时锁定</h2><div class="provenance"><table><tr><th>数据集修订版本</th><td><span class="na">无法获取</span></td></tr><tr><th>审计日期</th><td>2026-12-02</td></tr><tr><th>引擎版本</th><td>0.12.7</td></tr><tr><th>报告 schema 版本</th><td>1.5</td></tr><tr><th>覆盖范围快照</th><td>total=12 · pass=4 · fail=2 · not_applicable=2 · undetermined=4 · mandatory_fail=2 · coverage=0.5</td></tr></table><p class="hint">数据集修订版本为 null：该目录不是 git 仓库，info.json 也没有 revision 字段；codebase_version v2.1 是格式标记，不是数据修订版本。</p></div></section><section><h2 class="sec">附录 · 机器可读报告</h2><p><a href="reports/pusht_0.12.7_report.json">下载完整审计 JSON（pusht_0.12.7_report.json）</a> — 含逐指标测量值、三层聚合与全部原始字段。站点副本已脱敏本机路径，审计数值未改动。</p></section>
 <footer class="foot">
-  <div>Machine-readable ledger: <a href="audits.json">audits.json</a> · Tool: <code>robot-data-audit</code> · Engine version and sample scope are locked on this page.</div>
-  <div>RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.</div>
+  <div>机器可读台账：<a href="audits.json">audits.json</a> · 工具：<code>robot-data-audit</code> · 引擎版本与抽样范围在本页锁定。</div>
+  <div>RDA 是诊断软件工具。所有发现均为软件可检测检查得出的技术判断，不构成标准符合性认证，也不对训练是否成功或硬件健康状况作出声明。Conform 状态（PASS / FAIL / NOT_APPLICABLE / UNDETERMINED）与审计判定（PASS / REVIEW / UNVERIFIABLE / EXCLUDE）是两套不同的词汇，不会混用。</div>
 </footer>
 </div></body>
 </html>

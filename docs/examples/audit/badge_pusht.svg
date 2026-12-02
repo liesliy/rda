@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="193" height="20" role="img" aria-label="pusht: 3 pass · 3 sampled">
-  <title>pusht: 3 pass · 3 sampled</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="20" role="img" aria-label="pusht：3 通过 · 3 抽样">
+  <title>pusht：3 通过 · 3 抽样</title>
   <linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
-  <clipPath id="r"><rect width="193" height="20" rx="3" fill="#fff"/></clipPath>
-  <g clip-path="url(#r)"><rect width="51" height="20" fill="#555"/><rect x="51" width="142" height="20" fill="#2da44e"/><rect width="193" height="20" fill="url(#s)"/></g>
-  <g fill="#fff" text-anchor="middle" font-family="11px Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision">
+  <clipPath id="r"><rect width="160" height="20" rx="3" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)"><rect width="51" height="20" fill="#555"/><rect x="51" width="109" height="20" fill="#2da44e"/><rect width="160" height="20" fill="url(#s)"/></g>
+  <g fill="#fff" text-anchor="middle" font-family="11px 'PingFang SC','Microsoft YaHei',Verdana,sans-serif" text-rendering="geometricPrecision">
     <text x="25" y="13.8" fill="#010101" fill-opacity=".3">pusht</text><text x="25" y="12.8">pusht</text>
-    <text x="122" y="13.8" fill="#010101" fill-opacity=".3">3 pass · 3 sampled</text><text x="122" y="12.8">3 pass · 3 sampled</text>
+    <text x="105" y="13.8" fill="#010101" fill-opacity=".3">3 通过 · 3 抽样</text><text x="105" y="12.8">3 通过 · 3 抽样</text>
   </g>
 </svg>

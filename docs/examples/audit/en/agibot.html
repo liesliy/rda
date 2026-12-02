@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgiBotWorld2026 RL</title>
+<style>
+:root{color-scheme:light;--ink:#1f2328;--muted:#656d76;--line:#d8dee4;--bg:#f6f8fa;--blue:#0969da;--green:#1a7f37;--amber:#9a6700;--red:#cf222e}
+*{box-sizing:border-box}
+body{font:15px/1.65 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);margin:0}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:880px;margin:40px auto 64px;padding:0 22px}
+.langnav{display:flex;justify-content:flex-end;gap:6px;font-size:12px;color:var(--muted);margin-bottom:14px}
+.langnav b{color:var(--ink);font-weight:650}
+.masthead{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:26px}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
+h1{font-size:28px;line-height:1.25;letter-spacing:-.02em;margin:8px 0}
+.dek{font-size:16px;color:#424a53;margin:0;max-width:64ch}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.pill{display:inline-flex;align-items:center;font-size:12px;font-weight:650;padding:5px 11px;border-radius:999px;background:#eaeef2;color:#424a53}
+.pill.good{background:#dafbe1;color:var(--green)}
+.pill.warn{background:#fff8c5;color:var(--amber)}
+.pill.bad{background:#ffebe9;color:var(--red)}
+.pill.small{font-size:11px;padding:3px 9px}
+.lead{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;padding:20px 24px;margin-bottom:22px}
+.lead h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.lead p{margin:0 0 10px;font-size:15.5px}
+.lead p:last-child{margin-bottom:0}
+.facts{display:flex;gap:8px 26px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:16px;padding-top:14px;font-size:13px;color:var(--muted)}
+.facts b{color:var(--ink);font-weight:650}
+section{margin-bottom:28px}
+h2.sec{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:9px;margin:0 0 14px}
+.finding{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin-bottom:10px}
+.finding .top{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.sev{font-size:10px;font-weight:800;letter-spacing:.08em;padding:3px 8px;border-radius:4px;text-transform:uppercase}
+.sev.high{background:#ffebe9;color:var(--red)}
+.sev.medium{background:#fff8c5;color:var(--amber)}
+.sev.low{background:#ddf4ff;color:#0550ae}
+.sev.info{background:#eaeef2;color:#57606a}
+.finding h3{font-size:15px;margin:0;font-weight:650}
+.finding .desc{font-size:14px;color:#424a53;margin:0 0 8px}
+.finding .meta{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid #eaeef2;vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:650;background:#fafbfc}
+tr:last-child td{border-bottom:none}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#eaeef2;margin:4px 0 12px}
+.bar i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:var(--c)}
+.provenance{background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:6px 18px 14px}
+.provenance table{border:none;background:transparent;font-size:13px}
+.provenance th{width:190px;background:transparent}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef1f4;padding:1px 5px;border-radius:4px}
+.na{color:#8b949e;font-style:italic}
+.hint{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+.foot{border-top:1px solid var(--line);padding-top:16px;margin-top:36px;color:var(--muted);font-size:12px}
+.foot div+div{margin-top:8px}
+.report-card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:12px}
+.report-card h3{font-size:17px;margin:0 0 8px}
+.report-card .verdict{font-size:14px;color:#424a53;margin:0 0 12px}
+.report-card .meta{font-size:12.5px;color:var(--muted);display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body><div class="wrap">
+<nav class="langnav">Language / 语言：<b>English</b> · <a href="../agibot.html">中文</a></nav>
+<header class="masthead">
+  <div class="eyebrow">Locked audit snapshot · historical report</div>
+  <h1>AgiBotWorld2026 RL</h1>
+  <p class="dek">A historical 0.5.5 report. Revision, audit date and coverage are absent from the source artifact and are shown as such — no values were invented.</p>
+  <div class="badges"><span class="pill warn">0/10 audited PASS</span><span class="pill">engine 0.5.5</span><span class="pill">not available</span><span class="pill">historical · revision / date / coverage not available</span></div>
+</header>
+<div class="lead"><h2>At a glance</h2><p>All 10 audited episodes are REVIEW — none PASS.</p><p>The strongest risk signal is <b>Action discontinuity</b> (high significance, 10 of 10 episodes).</p><p>This historical report has no conform-check coverage field, so no check-level coverage can be stated.</p><div class="facts"><span><b>Dataset</b> 10 episodes · 23,658 frames</span><span><b>Audited</b> 10 episodes (100% of dataset)</span><span><b>Engine</b> robot-data-audit 0.5.5</span><span><b>Audit date</b> not available</span></div></div><section><h2 class="sec">Findings · ranked by significance</h2><article class="finding"><div class="top"><span class="sev high">high</span><h3>Action discontinuity</h3></div><p class="desc">Observed action discontinuity: 1712 spike(s) across 10 episode(s) (100%); statistical risk signal, not confirmed corruption</p><div class="meta">Statistical risk signal · affects 10 of 10 episodes · <code>action_discontinuity</code></div></article><article class="finding"><div class="top"><span class="sev medium">medium</span><h3>Low effective motion</h3></div><p class="desc">Observed low effective motion: median 30.0% effective motion (70.0% idle); statistical risk signal</p><div class="meta">Statistical risk signal · affects 10 of 10 episodes · <code>idle_ratio</code></div></article><article class="finding"><div class="top"><span class="sev low">low</span><h3>Acceleration spikes</h3></div><p class="desc">Observed extreme acceleration spikes: 164 across 10 episode(s); statistical risk signal</p><div class="meta">Statistical risk signal · affects 10 of 10 episodes · <code>velocity_acceleration</code></div></article><article class="finding"><div class="top"><span class="sev info">info</span><h3>Sensor synchronization</h3></div><p class="desc">Sensor sync: N/A (no per-stream timestamps in any episode)</p><div class="meta">Could not verify · affects 0 of 10 episodes · <code>sensor_synchronization</code></div></article><p class="hint">Risk signals are statistical hints from software-detectable checks. They are not confirmed corruption and not conformity certification.</p></section><section><h2 class="sec">Episode-level evidence</h2><table><tr><th>Episode</th><th>Task</th><th>Verdict</th><th class="num">Frames</th><th>Flagged checks</th></tr><tr><td>0</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2313</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>1</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2210</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>2</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2273</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>3</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2391</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>4</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2232</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>5</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2176</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>6</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2408</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>7</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2582</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>8</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2493</td><td>Action discontinuity, Low effective motion</td></tr><tr><td>9</td><td><span class="na">not recorded</span></td><td><span class="pill warn small">REVIEW</span></td><td class="num">2580</td><td>Action discontinuity, Low effective motion</td></tr></table><p class="hint">Flagged checks are those marked REVIEW or FAIL. Checks marked "not applicable" are excluded — they are not failures.</p></section><section><h2 class="sec">Software-detectable checks</h2><p class="na">No conform-check coverage field in this historical report.</p></section><section><h2 class="sec">Provenance · locked at audit time</h2><div class="provenance"><table><tr><th>Dataset revision</th><td><span class="na">not available</span></td></tr><tr><th>Audit date</th><td><span class="na">not available</span></td></tr><tr><th>Engine version</th><td>0.5.5</td></tr><tr><th>Report schema version</th><td>0.2.0</td></tr><tr><th>Coverage snapshot</th><td><span class="na">not available (historical report has no conform field)</span></td></tr></table><p class="hint">数据集本体不在本机，未重跑；审计日期字段在历史报告中不存在，标为拿不到。</p></div></section><section><h2 class="sec">Appendix · machine-readable report</h2><p><a href="../reports/agibot_0.5.5_report.json">Download complete audit JSON (agibot_0.5.5_report.json)</a> — per-metric measurements, three-layer aggregates and all raw fields. Reproduced from the historical source artifact; no local paths were present.</p></section>
+<footer class="foot">
+  <div>Machine-readable ledger: <a href="../audits.json">audits.json</a> · Tool: <code>robot-data-audit</code> · Engine version and sample scope are locked on this page.</div>
+  <div>RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.</div>
+</footer>
+</div></body>
+</html>

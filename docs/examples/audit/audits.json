@@ -1,9 +1,9 @@
 {
-  "ledger": "RDA Locked Audit Snapshots",
+  "ledger": "RDA 锁定审计快照",
   "updated": "2026-12-02T13:47:27+08:00",
-  "disclosure": "The audit tool is maintained by the author of this ledger. Several published findings are cases where the tool produced incorrect verdicts.",
-  "disclaimer": "RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.",
-  "schema_note": "This site-layer ledger is not the rda report schema. Fields dataset_revision / audited_at / tool_version / coverage_snapshot are site-layer locks; full_report is a site-layer download pointer; rda report schema is unchanged.",
+  "disclosure": "本台账的审计工具由台账作者维护。部分公开发现是工具自身给出错误判定的案例。",
+  "disclaimer": "RDA 是诊断软件工具。所有发现均为软件可检测检查得出的技术判断，不构成标准符合性认证，也不对训练是否成功或硬件健康状况作出声明。Conform 状态（PASS / FAIL / NOT_APPLICABLE / UNDETERMINED）与审计判定（PASS / REVIEW / UNVERIFIABLE / EXCLUDE）是两套不同的词汇，不会混用。",
+  "schema_note": "本站点台账不是 rda 报告 schema。dataset_revision / audited_at / tool_version / coverage_snapshot 为站点层锁定字段，full_report 为站点层下载指针；rda 报告 schema 未改动。",
   "entries": [
     {
       "id": "pusht",
@@ -56,13 +56,13 @@
       },
       "source": {
         "dataset": "<dataset-root>/lerobot_pusht",
-        "raw_report": "metadata-extracted.json / pusht_0.12.7_report.json (in task evidence)",
-        "note": "dataset_revision is null: directory is not a git repo and info.json has no revision field; codebase_version v2.1 is a format marker, not a data revision."
+        "raw_report": "metadata-extracted.json / pusht_0.12.7_report.json（任务证据内）",
+        "note": "数据集修订版本为 null：该目录不是 git 仓库，info.json 也没有 revision 字段；codebase_version v2.1 是格式标记，不是数据修订版本。"
       }
     },
     {
       "id": "agibot_rl",
-      "name": "AgiBotWorld2026 · real-robot RL (HG-DAgger, task_12192)",
+      "name": "AgiBotWorld2026 · 真实机器人 RL（HG-DAgger，task_12192）",
       "page": "https://liesliy.github.io/rda/examples/audit/agibot.html",
       "badge": "https://liesliy.github.io/rda/examples/audit/badge_agibot.svg",
       "full_report": "https://liesliy.github.io/rda/examples/audit/reports/agibot_0.5.5_report.json",
@@ -111,7 +111,7 @@
       },
       "source": {
         "raw_report": "rda_audit_rl_hgdagger_realrobot.json",
-        "note": "数据集本体不在本机，未重跑；审计日期字段在历史报告中不存在，标为拿不到。"
+        "note": "历史报告：修订版本、审计日期与覆盖范围字段均不在源报告中，页面如实标注为无法获取，未做推测。"
       }
     }
   ]

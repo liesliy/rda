@@ -1,20 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Locked audit snapshots</title>
+<title>锁定审计快照</title>
 <style>
 :root{color-scheme:light;--ink:#1f2328;--muted:#656d76;--line:#d8dee4;--bg:#f6f8fa;--blue:#0969da;--green:#1a7f37;--amber:#9a6700;--red:#cf222e}
 *{box-sizing:border-box}
-body{font:15px/1.65 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);margin:0}
+body{font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,sans-serif;color:var(--ink);background:var(--bg);margin:0}
 a{color:var(--blue);text-decoration:none}
 a:hover{text-decoration:underline}
 .wrap{max-width:880px;margin:40px auto 64px;padding:0 22px}
+.langnav{display:flex;justify-content:flex-end;gap:6px;font-size:12px;color:var(--muted);margin-bottom:14px}
+.langnav b{color:var(--ink);font-weight:650}
 .masthead{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:26px}
-.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
-h1{font-size:28px;line-height:1.25;letter-spacing:-.02em;margin:8px 0}
-.dek{font-size:16px;color:#424a53;margin:0;max-width:64ch}
+.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:700}
+h1{font-size:28px;line-height:1.3;letter-spacing:-.01em;margin:8px 0}
+.dek{font-size:15.5px;color:#424a53;margin:0;max-width:64ch}
 .badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .pill{display:inline-flex;align-items:center;font-size:12px;font-weight:650;padding:5px 11px;border-radius:999px;background:#eaeef2;color:#424a53}
 .pill.good{background:#dafbe1;color:var(--green)}
@@ -22,16 +24,16 @@ h1{font-size:28px;line-height:1.25;letter-spacing:-.02em;margin:8px 0}
 .pill.bad{background:#ffebe9;color:var(--red)}
 .pill.small{font-size:11px;padding:3px 9px}
 .lead{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;padding:20px 24px;margin-bottom:22px}
-.lead h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.lead h2{font-size:12px;letter-spacing:.1em;color:var(--muted);margin:0 0 12px;font-weight:700}
 .lead p{margin:0 0 10px;font-size:15.5px}
 .lead p:last-child{margin-bottom:0}
 .facts{display:flex;gap:8px 26px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:16px;padding-top:14px;font-size:13px;color:var(--muted)}
 .facts b{color:var(--ink);font-weight:650}
 section{margin-bottom:28px}
-h2.sec{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:9px;margin:0 0 14px}
+h2.sec{font-size:12px;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:9px;margin:0 0 14px;font-weight:700}
 .finding{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin-bottom:10px}
 .finding .top{display:flex;align-items:center;gap:10px;margin-bottom:7px}
-.sev{font-size:10px;font-weight:800;letter-spacing:.08em;padding:3px 8px;border-radius:4px;text-transform:uppercase}
+.sev{font-size:11px;font-weight:800;padding:3px 9px;border-radius:4px}
 .sev.high{background:#ffebe9;color:var(--red)}
 .sev.medium{background:#fff8c5;color:var(--amber)}
 .sev.low{background:#ddf4ff;color:#0550ae}
@@ -50,7 +52,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:var(--c)}
 .provenance{background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:6px 18px 14px}
 .provenance table{border:none;background:transparent;font-size:13px}
-.provenance th{width:190px;background:transparent}
+.provenance th{width:170px;background:transparent}
 code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef1f4;padding:1px 5px;border-radius:4px}
 .na{color:#8b949e;font-style:italic}
 .hint{font-size:12.5px;color:var(--muted);margin:10px 0 0}
@@ -63,16 +65,17 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#
 </style>
 </head>
 <body><div class="wrap">
+<nav class="langnav">语言 / Language：<b>中文</b> · <a href="en/index.html">English</a></nav>
 <header class="masthead">
-  <div class="eyebrow">RDA · Public audit snapshots</div>
-  <h1>Locked audit snapshots</h1>
-  <p class="dek">Reproducible snapshots of software-detectable data-quality checks. Open a report to see the verdict, the evidence behind it, and exactly what was — and was not — measured.</p>
+  <div class="eyebrow">RDA · 公开审计快照</div>
+  <h1>锁定审计快照</h1>
+  <p class="dek">软件可检测数据质量检查的可复现快照。打开任一份报告，查看判定、判定背后的证据，以及实际测量（与未测量）的范围。</p>
   <div class="badges"></div>
 </header>
-<section><article class="report-card"><h3><a href="pusht.html">lerobot/pusht</a></h3><p class="verdict">All 3 of 3 audited episodes PASS the software-detectable checks. The strongest risk signal is <b>Action discontinuity</b> (high significance, 2 of 3 episodes).</p><div class="meta"><span class="pill good">3/3 sampled PASS</span><span>Engine <code>0.12.7</code></span><span>Audit date <b>2026-12-02</b></span><span>Revision <b>not available</b></span><span><a href="reports/pusht_0.12.7_report.json">Full JSON</a></span></div></article><article class="report-card"><h3><a href="agibot.html">AgiBotWorld2026 · real-robot RL (HG-DAgger, task_12192)</a></h3><p class="verdict">All 10 audited episodes are REVIEW — none PASS. The strongest risk signal is <b>Action discontinuity</b> (high significance, 10 of 10 episodes).</p><div class="meta"><span class="pill warn">0/10 audited PASS</span><span>Engine <code>0.5.5</code></span><span>Audit date <b>not available</b></span><span>Revision <b>not available</b></span><span><a href="reports/agibot_0.5.5_report.json">Full JSON</a></span></div></article></section><section><h2 class="sec">How to read these snapshots</h2><p>Each page locks the audit scope and engine version, then shows the verdict, the observations behind it, and the checks that could not be determined. A value of <span class="na">not available</span> means the source artifact does not contain it — it is never filled with a guess. Sampling scope is stated on every page: a result on sampled episodes does not describe the full dataset.</p></section>
+<section><article class="report-card"><h3><a href="pusht.html">lerobot/pusht</a></h3><p class="verdict">受审的 3 集全部判定为 PASS。 最强风险信号是 <b>动作不连续</b>（高严重程度，影响 2/3 集）。</p><div class="meta"><span class="pill good">3/3 抽样 PASS</span><span>引擎 <code>0.12.7</code></span><span>审计日期 <b>2026-12-02</b></span><span>数据集修订版本 <b>无法获取</b></span><span><a href="reports/pusht_0.12.7_report.json">完整 JSON</a></span></div></article><article class="report-card"><h3><a href="agibot.html">AgiBotWorld2026 · 真实机器人 RL（HG-DAgger，task_12192）</a></h3><p class="verdict">受审的 10 集全部判定为 REVIEW（需复核），无一 PASS。 最强风险信号是 <b>动作不连续</b>（高严重程度，影响 10/10 集）。</p><div class="meta"><span class="pill warn">0/10 全量 PASS</span><span>引擎 <code>0.5.5</code></span><span>审计日期 <b>无法获取</b></span><span>数据集修订版本 <b>无法获取</b></span><span><a href="reports/agibot_0.5.5_report.json">完整 JSON</a></span></div></article></section><section><h2 class="sec">如何阅读这些快照</h2><p>每份页面锁定审计范围与引擎版本，随后给出判定、支撑判定的观测发现，以及无法确定的检查项。标注为 <span class="na">无法获取</span> 的字段表示源报告中不存在——绝不会用猜测填充。每页均注明抽样范围：基于抽样集的结果不代表整个数据集。</p></section>
 <footer class="foot">
-  <div>Machine-readable ledger: <a href="audits.json">audits.json</a> · Tool: <code>robot-data-audit</code> · Engine version and sample scope are locked on this page.</div>
-  <div>RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.</div>
+  <div>机器可读台账：<a href="audits.json">audits.json</a> · 工具：<code>robot-data-audit</code> · 引擎版本与抽样范围在本页锁定。</div>
+  <div>RDA 是诊断软件工具。所有发现均为软件可检测检查得出的技术判断，不构成标准符合性认证，也不对训练是否成功或硬件健康状况作出声明。Conform 状态（PASS / FAIL / NOT_APPLICABLE / UNDETERMINED）与审计判定（PASS / REVIEW / UNVERIFIABLE / EXCLUDE）是两套不同的词汇，不会混用。</div>
 </footer>
 </div></body>
 </html>
