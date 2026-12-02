@@ -55,7 +55,7 @@
         "unverifiable_episodes": []
       },
       "source": {
-        "dataset": "D:\\workbuddy-data\\exp4\\lerobot_pusht",
+        "dataset": "<dataset-root>/lerobot_pusht",
         "raw_report": "metadata-extracted.json / pusht_0.12.7_report.json (in task evidence)",
         "note": "dataset_revision is null: directory is not a git repo and info.json has no revision field; codebase_version v2.1 is a format marker, not a data revision."
       }
@@ -110,7 +110,7 @@
         ]
       },
       "source": {
-        "raw_report": "D:\\workbuddy-data\\reports\\agibot_2026\\rda_audit_rl_hgdagger_realrobot.json",
+        "raw_report": "rda_audit_rl_hgdagger_realrobot.json",
         "note": "数据集本体不在本机，未重跑；审计日期字段在历史报告中不存在，标为拿不到。"
       }
     }

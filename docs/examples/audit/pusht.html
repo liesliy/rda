@@ -18,6 +18,7 @@ header .sub { color:#9ea7b3; font-size:13px; }
 .card .lbl { font-size:12px; color:#656d76; }
 section { background:#fff; border:1px solid #d0d7de; border-radius:10px; padding:18px 22px; margin-bottom:16px; }
 h2 { font-size:15px; margin:0 0 12px; color:#57606a; text-transform:uppercase; letter-spacing:.4px; }
+h3 { font-size:13px; margin:14px 0 6px; color:#57606a; }
 table { border-collapse:collapse; width:100%; font-size:13.5px; }
 th,td { text-align:left; padding:6px 10px; border-bottom:1px solid #eaeef2; }
 th { color:#656d76; font-weight:600; font-size:12.5px; }
@@ -40,10 +41,9 @@ code { background:#f6f8fa; border-radius:4px; padding:1px 5px; font-size:12.5px;
 3 episodes audited in this run. PASS rate 1.0 applies to the
 sampled episodes only, not the full dataset.</div>
 <section><h2>Locked metadata</h2><table><tr><th>Dataset revision</th><td class="na">not available</td></tr><tr><th>Audit date</th><td>2026-12-02</td></tr><tr><th>Engine version</th><td>0.12.7</td></tr><tr><th>Report schema version</th><td>1.5</td></tr><tr><th>Coverage snapshot</th><td>total=12 · pass=4 · fail=2 · not_applicable=2 · undetermined=4 · mandatory_fail=2 · coverage=0.5</td></tr></table></section>
-<section><h2>Full report</h2>
-<p><a href="reports/pusht_0.12.7_report.json">Download complete audit JSON (pusht_0.12.7_report.json)</a> —
-all 3 audited episodes with per-metric measurements,
-three-layer aggregates, observations and acceptance summary.</p></section>
+<section><h2>Episode verdicts (software-detectable checks)</h2><table><tr><th>Episode</th><th>Task</th><th>Verdict</th><th>Frames</th><th>Non-pass metrics</th></tr><tr><td>0</td><td>pusht_seed_0</td><td style='color:#2da44e;font-weight:600'>PASS</td><td>161</td><td>idle_ratio</td></tr><tr><td>1</td><td>pusht_seed_1</td><td style='color:#2da44e;font-weight:600'>PASS</td><td>118</td><td>—</td></tr><tr><td>2</td><td>pusht_seed_2</td><td style='color:#2da44e;font-weight:600'>PASS</td><td>141</td><td>idle_ratio</td></tr></table></section>
+<section><h2>Observations (risk signals)</h2><table><tr><th>Metric</th><th>Significance</th><th>Evidence level</th><th>Affected episodes</th><th>Description</th></tr><tr><td>action_discontinuity</td><td>high</td><td>RISK_SIGNAL</td><td>2</td><td>Observed action discontinuity: 8 spike(s) across 2 episode(s) (67%); statistical risk signal, not confirmed corruption</td></tr><tr><td>state_space_occupancy</td><td>medium</td><td>RISK_SIGNAL</td><td>3</td><td>State-space occupancy: median = 3.2% across episodes (3/3 episodes)</td></tr><tr><td>idle_ratio</td><td>medium</td><td>RISK_SIGNAL</td><td>3</td><td>Observed low effective motion: median 9.4% effective motion (90.6% idle); statistical risk signal</td></tr><tr><td>velocity_acceleration</td><td>low</td><td>RISK_SIGNAL</td><td>1</td><td>Observed extreme acceleration spikes: 2 across 1 episode(s); statistical risk signal</td></tr><tr><td>sensor_synchronization</td><td>info</td><td>UNVERIFIABLE</td><td>0</td><td>Sensor sync: N/A (no per-stream timestamps in any episode)</td></tr></table><p class='foot'>Risk signals are statistical hints from software-detectable checks, not confirmed corruption and not conformity certification.</p></section>
+<section><h2>Aggregate view</h2><h3>Hero metrics</h3><table><tr><th>sensor_synchronization</th><td>interpretation=na · median_p95_offset_ms=0.0 · available_episodes=0</td></tr><tr><th>action_discontinuity</th><td>interpretation=measured · total_spikes=8 · affected_episodes=2 · available_episodes=3</td></tr><tr><th>state_space_occupancy</th><td>interpretation=low · median_occupancy=0.032 · available_episodes=3</td></tr></table><h3>Acceptance summary · verdict distribution</h3><p>pass=3 · review=0 · exclude=0 · total=3 · pass_rate=1.0</p></section>
 <section><h2>Conform results (software-detectable checks)</h2>
 <p>Total 12 checks: 4 PASS,
 2 FAIL, 2 NOT_APPLICABLE,
@@ -52,6 +52,7 @@ coverage=0.5. These are technical judgements on software-detectable checks,
 not standard conformity certification.</p></section>
 <section><h2>Source note</h2><p>dataset_revision is null: directory is not a git repo and info.json has no revision field; codebase_version v2.1 is a format marker, not a data revision.</p>
 <p>codebase_version <code>v2.1</code> is a LeRobot format version marker, not a dataset revision.</p></section>
+<section><h2>Full report (appendix)</h2><p><a href='reports/pusht_0.12.7_report.json'>Download complete audit JSON (pusht_0.12.7_report.json)</a> — per-metric measurements, three-layer aggregates and all raw fields. Site copy has local filesystem paths redacted; all audit values are unchanged.</p></section>
 
 <div class="foot">
 Locked audit snapshot · machine-readable ledger: <a href="audits.json">audits.json</a> ·

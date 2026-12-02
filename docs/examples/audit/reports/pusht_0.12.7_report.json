@@ -2,7 +2,7 @@
   "report_schema_version": "1.5",
   "tool_version": "0.12.7",
   "dataset": {
-    "path": "D:\\workbuddy-data\\exp4\\lerobot_pusht",
+    "path": "<dataset-root>/lerobot_pusht",
     "num_episodes": 20,
     "total_frames": 2598,
     "modalities": [
@@ -327,7 +327,7 @@
     "schema_version": "1.0",
     "generated_at": "2026-12-02T13:47:28+08:00",
     "dataset": {
-      "path": "D:\\workbuddy-data\\exp4\\lerobot_pusht",
+      "path": "<dataset-root>/lerobot_pusht",
       "num_episodes": 20,
       "total_frames": 2598,
       "fps": 10,
