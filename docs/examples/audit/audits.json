@@ -3,13 +3,14 @@
   "updated": "2026-12-02T13:47:27+08:00",
   "disclosure": "The audit tool is maintained by the author of this ledger. Several published findings are cases where the tool produced incorrect verdicts.",
   "disclaimer": "RDA is a diagnostic software tool. Findings are technical judgements from software-detectable checks, not conformity certification, not a claim about training success or hardware health. Conform states (PASS/FAIL/NOT_APPLICABLE/UNDETERMINED) and audit verdicts (PASS/REVIEW/UNVERIFIABLE/EXCLUDE) are two distinct vocabularies and are never mixed.",
-  "schema_note": "This site-layer ledger is not the rda report schema. Fields dataset_revision / audited_at / tool_version / coverage_snapshot are site-layer locks; rda report schema is unchanged.",
+  "schema_note": "This site-layer ledger is not the rda report schema. Fields dataset_revision / audited_at / tool_version / coverage_snapshot are site-layer locks; full_report is a site-layer download pointer; rda report schema is unchanged.",
   "entries": [
     {
       "id": "pusht",
       "name": "lerobot/pusht",
       "page": "https://liesliy.github.io/rda/examples/audit/pusht.html",
       "badge": "https://liesliy.github.io/rda/examples/audit/badge_pusht.svg",
+      "full_report": "https://liesliy.github.io/rda/examples/audit/reports/pusht_0.12.7_report.json",
       "dataset_revision": null,
       "dataset_version_marker": "v2.1",
       "audited_at": "2026-12-02",
@@ -64,6 +65,7 @@
       "name": "AgiBotWorld2026 · real-robot RL (HG-DAgger, task_12192)",
       "page": "https://liesliy.github.io/rda/examples/audit/agibot.html",
       "badge": "https://liesliy.github.io/rda/examples/audit/badge_agibot.svg",
+      "full_report": "https://liesliy.github.io/rda/examples/audit/reports/agibot_0.5.5_report.json",
       "dataset_revision": null,
       "dataset_version_marker": null,
       "audited_at": null,
