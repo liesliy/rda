@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Fixed
+- **判定层 MAD==0 不再抹平孤立尖峰，改用四级稳健标度链并标注来源（P1）**。
+  `rda/metrics/motion.py` 的 `_robust_zscore` 在 MAD==0 时按 `mad` → `iqr_div_1p349`
+  → `nonmedian_direct` → `constant` 顺序选择标度：MAD>0 沿用原路径；MAD==0 且 IQR>0
+  用 IQR/1.349；两者皆 0 但有非中位数值时按 `dyn_range × eps × 64` 浮点相等守卫直判尖峰；
+  全常量保持全零。`action_discontinuity` / `velocity_acceleration` 的 details 新增
+  `spike_scale`/`spike_scale_source` 与 `acceleration_scale`/`acceleration_scale_source`
+  来源字段，VelocityMetric 复用同一函数。标度均为 reference-based，符合 INV-008 / D-003，
+  未复活 S-001 的 `3×MAD` 回退。判定语义、四态、报告 schema 1.5 与全部 INV-xxx 未改，
+  golden 不回退；全量 504 passed / 7 skipped（2026-12-04 现取现查）。决策见
+  `project-knowledge/decisions/accepted/D-008-mad-zero-robust-scale-fallback.md`。
+
 ## 0.12.7 - 2026-11-30
 
 

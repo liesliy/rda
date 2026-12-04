@@ -535,39 +535,43 @@ class TestINV008SpikeDetectionUsesMAD:
         metric = ActionDiscontinuityMetric()
         result = metric.compute(ep)
 
-        # Calculate expected spike_count using MAD
+        # The metric inspects SECOND differences (jerk proxy), not first
+        # differences. The old expectation used first differences and encoded
+        # the MAD==0 bug as "0 spikes"; recompute on the correct series.
         deltas = np.diff(action, axis=0)
-        delta_norms = np.linalg.norm(deltas, axis=1)
-        median_val = np.median(delta_norms)
-        mad_val = np.median(np.abs(delta_norms - median_val))
-        if mad_val > 0:
-            z_scores = 0.6745 * np.abs(delta_norms - median_val) / mad_val
-            expected_mad_spikes = int(np.sum(z_scores > 5.0))
-        else:
-            expected_mad_spikes = 0
+        spike_series = np.linalg.norm(np.diff(deltas, axis=0), axis=1)
 
-        # Calculate what std-based would give (should be different)
-        std_val = np.std(delta_norms)
-        if std_val > 0:
-            z_std = np.abs(delta_norms - np.mean(delta_norms)) / std_val
-            expected_std_spikes = int(np.sum(z_std > 5.0))
+        # Independent MAD-family reference computation (INV-008 / D-003):
+        # MAD -> IQR/1.349 -> float-tolerant direct marking. Never std, never
+        # a fixed absolute threshold.
+        med = float(np.median(spike_series))
+        mad = float(np.median(np.abs(spike_series - med)))
+        if mad > 0:
+            z_ref = 0.6745 * np.abs(spike_series - med) / mad
         else:
-            expected_std_spikes = 0
+            q1, q3 = np.percentile(spike_series, (25.0, 75.0))
+            iqr = float(q3 - q1)
+            if iqr > 0:
+                z_ref = np.abs(spike_series - med) / (iqr / 1.349)
+            else:
+                deviations = np.abs(spike_series - med)
+                tol = float(np.max(deviations)) * np.finfo(np.float64).eps * 64.0
+                z_ref = np.where(deviations > tol, np.inf, 0.0)
+        expected_mad_spikes = int(np.sum(z_ref > 5.0))
 
         actual_spikes = result.measurement.get("spike_count", 0)
 
-        # The actual spike count should match MAD expectation
+        # The actual spike count should match the MAD-family expectation
         assert actual_spikes == expected_mad_spikes, (
-            f"INV-008: spike_count={actual_spikes} doesn't match MAD expectation "
-            f"({expected_mad_spikes}). Metric may not be using MAD z-score."
+            f"INV-008: spike_count={actual_spikes} doesn't match robust "
+            f"MAD-family expectation ({expected_mad_spikes})."
         )
 
-        # If MAD and std give different results, we've proven it's MAD
-        if expected_mad_spikes != expected_std_spikes:
-            assert actual_spikes != expected_std_spikes, (
-                f"INV-008: spike_count matches std expectation ({expected_std_spikes}) "
-                f"not MAD ({expected_mad_spikes}). Metric may be using std instead of MAD."
-            )
+        # Prove the scale came from a reference-based robust dispersion, never
+        # std or a fixed absolute threshold (D-003 / INV-008).
+        assert result.details["spike_scale_source"] in {
+            "mad", "iqr_div_1p349", "nonmedian_direct"
+        }
 
 
 # =========================================================================

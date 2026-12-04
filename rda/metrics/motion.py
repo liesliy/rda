@@ -168,6 +168,64 @@ def _mad(values: np.ndarray) -> float:
     return float(np.median(np.abs(values - med)))
 
 
+# Robust scale constants — both are reference-based dispersion measures, so
+# they comply with INV-008 / D-003 (no un-sourced fixed sigma threshold).
+#   0.6745 = normal MAD  -> sigma consistency constant (Iglewicz & Hoaglin 1993)
+#   1.349  = normal IQR  -> sigma consistency constant (same robust-scale family)
+_MAD_TO_SIGMA = 0.6745
+_IQR_TO_SIGMA = 1.349
+
+
+def _robust_zscore(values: np.ndarray) -> Tuple[np.ndarray, float, str]:
+    """Robust z-scores with a traceable scale fallback when MAD == 0.
+
+    Scale selection order (INV-008 / D-003, no fixed absolute thresholds):
+      1. ``mad``              — MAD > 0; original behaviour, unchanged.
+      2. ``iqr_div_1p349``    — MAD == 0 but IQR > 0; IQR is another
+                                reference-based robust dispersion measure.
+      3. ``nonmedian_direct`` — both robust scales are 0 yet some values
+                                differ from the median; those points are
+                                marked as spikes directly (z = +inf).
+      4. ``constant``         — every value equals the median: all zeros.
+
+    Returns:
+        ``(z_scores, scale_value, scale_source)``. ``scale_value`` is the raw
+        robust dispersion actually used (MAD or IQR); ``scale_source`` is one
+        of the labels above so callers can record provenance in details.
+    """
+    if values.size == 0:
+        return np.array([], dtype=np.float64), 0.0, "empty"
+
+    med = float(np.median(values))
+    mad = float(np.median(np.abs(values - med)))
+
+    if mad > 0.0:
+        z = _MAD_TO_SIGMA * (values - med) / mad
+        return z, mad, "mad"
+
+    q1, q3 = np.percentile(values, (25.0, 75.0))
+    iqr = float(q3 - q1)
+    if iqr > 0.0:
+        z = (values - med) / (iqr / _IQR_TO_SIGMA)
+        return z, iqr, "iqr_div_1p349"
+
+    # Both robust scales are 0. Mark genuine non-median points directly.
+    # The tolerance is a floating-point *equality* guard (e.g. accumulated
+    # error from repeated 0.1 additions), NOT a spike-detection threshold:
+    # INV-008 forbids un-sourced fixed sigma/absolute thresholds. It scales
+    # with the series' own dynamic range, so a 1e-15 rounding artifact is
+    # treated as equal to the median while a real outlier is not.
+    deviations = np.abs(values - med)
+    dyn_range = float(np.max(deviations)) if deviations.size else 0.0
+    tol = dyn_range * np.finfo(np.float64).eps * 64.0
+    nonmedian = deviations > tol
+    if np.any(nonmedian):
+        z = np.where(nonmedian, np.inf, 0.0)
+        return z, 0.0, "nonmedian_direct"
+
+    return np.zeros_like(values, dtype=np.float64), 0.0, "constant"
+
+
 # ---------------------------------------------------------------------------
 # Metric 07 — Joint Limit Violation
 # ---------------------------------------------------------------------------
@@ -507,19 +565,23 @@ class ActionDiscontinuityMetric(MetricBase):
         self.top_k_joints = int(top_k_joints)
 
     def _mad_zscore(self, values: np.ndarray) -> np.ndarray:
-        if values.size == 0:
-            return np.array([], dtype=np.float64)
-        med = float(np.median(values))
-        mad = _mad(values)
-        if mad == 0.0:
-            return np.zeros_like(values, dtype=np.float64)
-        return 0.6745 * (values - med) / mad
+        """Backward-compatible entry point; scale policy lives in ``_robust_zscore``."""
+        z, _, _ = _robust_zscore(values)
+        return z
 
-    def _detect_spikes(self, series: np.ndarray) -> Tuple[int, float, np.ndarray]:
+    def _detect_spikes(
+        self,
+        series: np.ndarray,
+        scale_info: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[int, float, np.ndarray]:
         if series.size == 0:
+            if scale_info is not None:
+                scale_info.update({"scale": 0.0, "source": "empty"})
             return 0, 0.0, np.array([], dtype=np.int64)
-        z = np.abs(self._mad_zscore(series))
-        spike_mask = z > self.spike_threshold
+        z, scale, source = _robust_zscore(series)
+        if scale_info is not None:
+            scale_info.update({"scale": float(scale), "source": source})
+        spike_mask = np.abs(z) > self.spike_threshold
         indices = np.where(spike_mask)[0]
         return int(indices.size), float(np.max(series)), indices
 
@@ -531,6 +593,8 @@ class ActionDiscontinuityMetric(MetricBase):
             "max_delta": 0.0,
             "max_second_delta": 0.0,
             "spike_indices": [],
+            "spike_scale": 0.0,
+            "spike_scale_source": "not_computed",
             "delta_stats": {},
             "delta2_stats": {},
             "by_joint": {},
@@ -578,8 +642,13 @@ class ActionDiscontinuityMetric(MetricBase):
         delta2_norm = np.linalg.norm(delta2, axis=1)
 
         # Spike detection on second diff (jerk proxy)
-        spike_count, max_delta2, spike_idx = self._detect_spikes(delta2_norm)
+        spike_scale_info: Dict[str, Any] = {}
+        spike_count, max_delta2, spike_idx = self._detect_spikes(
+            delta2_norm, scale_info=spike_scale_info
+        )
         details["spike_count"] = spike_count
+        details["spike_scale"] = float(spike_scale_info.get("scale", 0.0))
+        details["spike_scale_source"] = spike_scale_info.get("source", "unknown")
         details["max_delta"] = float(np.max(delta_norm)) if delta_norm.size else 0.0
         details["max_second_delta"] = float(max_delta2)
         details["spike_indices"] = spike_idx.tolist()
@@ -970,6 +1039,8 @@ class VelocityMetric(MetricBase):
             "velocity_stats": {},
             "acceleration_stats": {},
             "extreme_spike_count": 0,
+            "acceleration_scale": 0.0,
+            "acceleration_scale_source": "not_computed",
         }
 
         if state is None or not isinstance(state, np.ndarray) or state.ndim < 2:
@@ -1024,11 +1095,10 @@ class VelocityMetric(MetricBase):
             acc_stats["max"] = float(np.max(acc_norm)) if acc_norm.size else 0.0
             details["acceleration_stats"] = acc_stats
 
-            mad = _mad(acc_norm)
-            if mad > 0:
-                med = float(np.median(acc_norm))
-                z = 0.6745 * np.abs(acc_norm - med) / mad
-                extreme_spike_count = int(np.sum(z > 5.0))
+            z, acc_scale, acc_source = _robust_zscore(acc_norm)
+            extreme_spike_count = int(np.sum(np.abs(z) > 5.0))
+            details["acceleration_scale"] = float(acc_scale)
+            details["acceleration_scale_source"] = acc_source
         details["extreme_spike_count"] = extreme_spike_count
 
         # --- OBSERVATIONAL: always pass ---
