@@ -206,6 +206,17 @@ jobs:
           name: dist
           path: dist
 
+      # This job runs on a fresh runner: the build job's `pip install build
+      # twine` does not carry over. Without these two steps the verification
+      # below fails with "No module named twine" (first seen on v0.12.8).
+      - name: Set up Python for verification
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install twine for upload-directory verification
+        run: pip install twine
+
       # Defense in depth: the build job already keeps dist/ pure, but verify
       # again here so a future workflow edit cannot silently reintroduce a
       # non-distribution file into the PyPI upload directory.

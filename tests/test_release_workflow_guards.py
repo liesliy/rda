@@ -57,6 +57,31 @@ def test_pypi_publish_directory_verified_before_upload():
     assert twine < publish, "twine check must run before the PyPI publish action"
 
 
+def test_publish_job_installs_twine_before_verification():
+    """publish-pypi runs on a fresh runner; build job's pip install does not carry over.
+
+    v0.12.8 failed at `python -m twine check dist/*` with No module named twine:
+    the verify step was added to publish-pypi without installing twine there.
+    """
+    import yaml
+
+    parsed = yaml.safe_load(_text())
+    steps = parsed["jobs"]["publish-pypi"]["steps"]
+    verify_idx = next(
+        i for i, step in enumerate(steps)
+        if "python -m twine check dist/*" in (step.get("run") or "")
+    )
+    before = steps[:verify_idx]
+    assert any(
+        str(step.get("uses", "")).startswith("actions/setup-python@")
+        for step in before
+    ), "publish-pypi must set up Python before the twine check"
+    assert any(
+        "pip install twine" in (step.get("run") or "")
+        for step in before
+    ), "publish-pypi must install twine before the twine check"
+
+
 def test_checksums_are_a_separate_artifact():
     text = _text()
     assert "name: checksums" in text
