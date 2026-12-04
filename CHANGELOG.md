@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.12.8 - 2026-12-04
+
+
 ### Fixed
 - **判定层 MAD==0 不再抹平孤立尖峰，改用四级稳健标度链并标注来源（P1）**。
   `rda/metrics/motion.py` 的 `_robust_zscore` 在 MAD==0 时按 `mad` → `iqr_div_1p349`
