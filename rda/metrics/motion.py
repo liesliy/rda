@@ -1073,13 +1073,39 @@ class VelocityMetric(MetricBase):
                 details=details,
             )
 
+        # Time steps must come from the same source as velocity: the frame
+        # timestamps. Missing/mismatched timestamps or non-positive /
+        # non-finite intervals are not measurable conditions -- return N/A
+        # with an explicit reason rather than degenerating to a pure
+        # difference (old else-branch) or smoothing zeros into a fake tiny dt
+        # (old dt==0 -> 1e-9). See INV-003 / "N/A != PASS".
         ts = episode.timestamps
-        if ts is not None and ts.size == T:
-            dt = np.diff(ts.astype(np.float64))
-            dt = np.where(dt == 0, 1e-9, dt)
-            vel = np.diff(state, axis=0) / dt[:, None]
-        else:
-            vel = np.diff(state, axis=0)
+        if ts is None or ts.size != T:
+            return MetricResult.make_na(
+                name=self.name,
+                reason="timestamps_unavailable",
+                message=(
+                    "Per-frame timestamps missing or length mismatch "
+                    f"(timestamps.size != num_frames={T}); cannot derive time steps."
+                ),
+                details=details,
+            )
+
+        dt = np.diff(ts.astype(np.float64))
+        # `dt <= 0` alone evaluates False for NaN, so guard non-finite values
+        # explicitly; otherwise NaN/Inf timestamps would leak a NaN velocity
+        # and acceleration into a PASS result.
+        if np.any(~np.isfinite(dt) | (dt <= 0)):
+            return MetricResult.make_na(
+                name=self.name,
+                reason="non_positive_time_step",
+                message=(
+                    "Timestamps contain non-finite (NaN/Inf) or non-positive "
+                    "intervals; cannot normalize velocity/acceleration by dt."
+                ),
+                details=details,
+            )
+        vel = np.diff(state, axis=0) / dt[:, None]
 
         vel_norm = np.linalg.norm(vel, axis=1)
         vel_stats = _percentiles(vel_norm, (50.0, 95.0, 99.0))
@@ -1089,7 +1115,10 @@ class VelocityMetric(MetricBase):
 
         extreme_spike_count = 0
         if vel_norm.size >= 2:
-            acc = np.diff(vel, axis=0)
+            # Acceleration must be divided by the SAME time step used for
+            # velocity. vel[i] = (state[i+1]-state[i]) / dt[i], so
+            # acc[i] = (vel[i+1]-vel[i]) / dt[i+1] -> dt[1:, None].
+            acc = np.diff(vel, axis=0) / dt[1:, None]
             acc_norm = np.linalg.norm(acc, axis=1)
             acc_stats = _percentiles(acc_norm, (50.0, 95.0, 99.0))
             acc_stats["max"] = float(np.max(acc_norm)) if acc_norm.size else 0.0

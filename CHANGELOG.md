@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Fixed
+- **加速度未除时间步：改为速度差分除以同一 `dt`，无效时间步返回带原因码的 NA（P1）**。
+  `rda/metrics/motion.py::VelocityMetric.compute` 原为 `acc = np.diff(vel, axis=0)`（未除
+  时间步，变采样间隔下不是物理加速度且量纲错误），现改为
+  `acc = np.diff(vel, axis=0) / dt[1:, None]`，`dt` 与计算 `vel` 时同源。时间步缺失
+  （`timestamps=None` 或 size≠T）返回 NA + reason `timestamps_unavailable`；`dt` 含
+  ≤0 / NaN / Inf 返回 NA + reason `non_positive_time_step`（以 `~np.isfinite(dt) |
+  (dt <= 0)` 覆盖 NaN/Inf），移除旧的 `dt==0→1e-9` 平滑与时间戳缺失时的纯差分回退。
+  `details`/`measurement` 字段结构与键集合不变（含 `acceleration_stats`、
+  `acceleration_scale`、`acceleration_scale_source`），与 provenance 公式
+  `acceleration = diff(velocity)/dt` 一致；不改 verdict / 四态 / 报告 schema 1.5。门禁实测
+  （2026-12-04，QA 与研发两次独立跑一致）：invariant guards 8 passed、golden 11 passed
+  （verdict 分布 pinned 未回退）、全量 514 passed / 7 skipped，退出码均 0。版本 0.12.8
+  不 bump（本任务非发版）。
+
 ## 0.12.8 - 2026-12-04
 
 
