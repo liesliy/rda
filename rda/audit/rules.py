@@ -32,7 +32,7 @@ Metric names follow the V0.9 Technical Specification.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Dict, List, Sequence
+from typing import Dict, List, Optional, Sequence
 
 from rda.metrics.base import MetricResult, MetricAvailability, Verifiability
 
@@ -161,6 +161,19 @@ DATASET_PROFILE_METRICS: List[str] = [
 # Reference: scripts/calibrate_thresholds.py, ArmnetBench full calibration.
 
 FROZEN_EPISODE_EMR_THRESHOLD: float = 0.02
+
+# FEAT-20261206-01 (D-3): frozen detection is per EMR source.
+#   - "action": 0.02, calibrated on **action** EMR (ArmnetBench; the
+#     0.023 / 0.026 figures in the comment block above are calibration
+#     *observations*, not thresholds). Unchanged from v0.12.3.
+#   - "state": no calibration data exists for state-derived EMR
+#     [TO-CONFIRM]. It must NOT reuse the action threshold 0.02, so state
+#     sourced measurements do not participate in frozen detection until a
+#     state-side threshold is calibrated.
+FROZEN_EPISODE_EMR_THRESHOLDS: Dict[str, Optional[float]] = {
+    "action": FROZEN_EPISODE_EMR_THRESHOLD,
+    "state": None,  # [TO-CONFIRM] no calibration; state EMR must not reuse 0.02
+}
 
 
 def classify_episode(
@@ -495,7 +508,7 @@ def upgrade_verdict_by_behavior(
 def check_frozen_episode(
     verdict: AuditVerdict,
     metric_results: Sequence[MetricResult],
-    emr_threshold: float = FROZEN_EPISODE_EMR_THRESHOLD,
+    emr_threshold: Optional[float] = None,
 ) -> AuditVerdict:
     """Upgrade verdict to REVIEW if the episode appears frozen.
 
@@ -504,20 +517,29 @@ def check_frozen_episode(
     DIAGNOSTIC and lost its verdict influence. This function restores
     frozen episode detection as a targeted, always-on check.
 
-    A "frozen" episode is one where effective_motion_ratio falls below
-    ``emr_threshold`` (default 0.02 = 2% motion). This threshold is
-    calibrated on ArmnetBench data:
-      - Blind test frozen episodes: EMR = 0%
-      - ArmnetBench minimum real EMR: 0.023 (success), 0.026 (failure)
-      - Benchmark datasets lowest median EMR: ~5.3% (imperialcollege_sawyer)
+    A "frozen" episode is one where effective_motion_ratio falls below the
+    applicable threshold. FEAT-20261206-01 (D-3): the threshold is
+    selected per EMR **source** via :data:`FROZEN_EPISODE_EMR_THRESHOLDS`,
+    keyed on the idle_ratio measurement's ``motion_source``:
+
+      - ``"action"`` (default when the key is absent, for backward
+        compatibility with old reports and hand-constructed MetricResult):
+        0.02, calibrated on ArmnetBench action EMR:
+          - Blind test frozen episodes: EMR = 0%
+          - ArmnetBench minimum real EMR: 0.023 (success), 0.026 (failure)
+          - Benchmark datasets lowest median EMR: ~5.3% (imperialcollege_sawyer)
+      - ``"state"``: no calibration data [TO-CONFIRM] — the entry is
+        ``None`` and such measurements are skipped, never judged against
+        the action threshold.
 
     Only upgrades PASS → REVIEW. Never downgrades or escalates to EXCLUDE.
 
     Args:
         verdict: Current rule-based verdict.
         metric_results: All metric results for the episode.
-        emr_threshold: Effective motion ratio below which the episode is
-            considered frozen. Default 0.02.
+        emr_threshold: Optional explicit override. When ``None`` (default
+            sentinel), the per-source lookup above applies. An explicit
+            float overrides the table for every idle_ratio result.
 
     Returns:
         AuditVerdict: REVIEW if frozen and currently PASS, otherwise unchanged.
@@ -533,7 +555,15 @@ def check_frozen_episode(
         emr = m.measurement.get("effective_motion_ratio")
         if emr is None:
             continue
-        if float(emr) < emr_threshold:
+        threshold = emr_threshold
+        if threshold is None:
+            # D-3: per-source lookup. Missing motion_source key → treated
+            # as "action" (backward compatible with pre-separation data).
+            source = m.measurement.get("motion_source", "action")
+            threshold = FROZEN_EPISODE_EMR_THRESHOLDS.get(source)
+        if threshold is None:
+            continue  # source not calibrated (e.g. "state") — skip silently
+        if float(emr) < float(threshold):
             return AuditVerdict.REVIEW
 
     return verdict

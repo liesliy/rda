@@ -897,6 +897,59 @@ class IdleRatioMetric(MetricBase):
                                  min_low_cluster_fraction=self.min_low_cluster_fraction,
                                  abs_threshold_floor=self.abs_threshold_floor)
 
+    def _compute_state_idle(
+        self, episode: EpisodeData
+    ) -> Tuple[Optional[float], Optional[float], Optional[str]]:
+        """State-side idle ratio, computed with the same threshold machinery.
+
+        FEAT-20261206-01 (D-2): pure observational companion to the
+        action-based idle ratio. Uses ``_resolve_state_array`` +
+        ``select_idle_threshold`` with the exact same parameters as the
+        action path (abs_threshold_floor / num_bins /
+        min_low_cluster_fraction / idle_fallback_ratio), so the two sides
+        can be compared without tuning drift.
+
+        Data problems never EXCLUDE from here: idle_ratio is a pure
+        observation and corrupted state data is the L1 ``invalid_values``
+        gate's responsibility. Problems only yield ``None`` plus a reason.
+
+        Returns:
+            ``(state_idle_ratio, state_effective_motion_ratio, reason)``
+            where the ratios are ``None`` (JSON null) and ``reason`` is one
+            of ``state_array_missing`` / ``non_finite_state`` /
+            ``too_few_state_frames``; on success both ratios are floats and
+            ``reason`` is ``None``.
+        """
+        state = _resolve_state_array(episode)
+        if state is None:
+            return None, None, "state_array_missing"
+
+        state = np.asarray(state, dtype=np.float64)
+        if state.ndim == 1:
+            state = state.reshape(-1, 1)
+
+        if state.shape[0] < 2:
+            return None, None, "too_few_state_frames"
+
+        if not np.all(np.isfinite(state)):
+            return None, None, "non_finite_state"
+
+        motion = np.linalg.norm(np.diff(state, axis=0), axis=1)
+        # Norm overflow on huge-but-finite deltas gets the same treatment:
+        # None + reason, never an EXCLUDE from the observational path.
+        if has_non_finite_motion(motion):
+            return None, None, "non_finite_state"
+
+        threshold, _method = select_idle_threshold(
+            motion,
+            fallback_ratio=self.idle_fallback_ratio,
+            abs_threshold_floor=self.abs_threshold_floor,
+            num_bins=self.num_bins,
+            min_low_cluster_fraction=self.min_low_cluster_fraction,
+        )
+        idle_ratio = float(np.count_nonzero(motion < threshold) / motion.size)
+        return idle_ratio, 1.0 - idle_ratio, None
+
     def compute(self, episode: EpisodeData) -> MetricResult:
         action = _primary_action_array(episode)
         details: Dict[str, Any] = {
@@ -989,6 +1042,11 @@ class IdleRatioMetric(MetricBase):
         stats["mad"] = float(mad)
         details["motion_stats"] = stats
 
+        # FEAT-20261206-01 (D-2): state-side idle is a pure observation.
+        # The EMR that feeds frozen detection stays action-sourced (D-1/D-3):
+        # FROZEN_EPISODE_EMR_THRESHOLD=0.02 is calibrated on action EMR only.
+        state_idle_ratio, state_emr_ratio, state_reason = self._compute_state_idle(episode)
+
         # --- OBSERVATIONAL: always pass ---
         total_steps = motion.size
         active_frames = total_steps - idle_steps
@@ -998,16 +1056,33 @@ class IdleRatioMetric(MetricBase):
             f"idle ratio = {idle_ratio:.2%}, threshold = {threshold:.6f}."
         )
 
+        measurement: Dict[str, Any] = {
+            "score_compat": 1.0,
+            # D-1: the EMR source is labeled explicitly so downstream
+            # judgment (check_frozen_episode) can pick the per-source
+            # threshold. EMR semantics unchanged: still action-derived.
+            "motion_source": "action",
+            "idle_ratio": float(idle_ratio),
+            # D-1: explicit alias of idle_ratio (the action-sourced ratio).
+            "action_idle_ratio": float(idle_ratio),
+            "effective_motion_ratio": float(effective_motion_ratio),
+            # D-2: None (JSON null) when state is missing / non-finite /
+            # too short — never 0.
+            "state_idle_ratio": state_idle_ratio,
+            "state_effective_motion_ratio": state_emr_ratio,
+            "idle_steps": idle_steps,
+            "total_steps": total_steps,
+            "active_frames": active_frames,
+        }
+        # D-2: details mirror the state fields; on failure record the reason.
+        details["state_idle_ratio"] = state_idle_ratio
+        details["state_effective_motion_ratio"] = state_emr_ratio
+        if state_reason is not None:
+            details["state_idle_reason"] = state_reason
+
         return MetricResult.make_pass(
             name=self.name,
-            measurement={
-                "score_compat": 1.0,
-                "idle_ratio": float(idle_ratio),
-                "effective_motion_ratio": float(effective_motion_ratio),
-                "idle_steps": idle_steps,
-                "total_steps": total_steps,
-                "active_frames": active_frames,
-            },
+            measurement=measurement,
             message=msg,
             details=details,
             baseline={

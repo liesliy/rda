@@ -202,11 +202,24 @@ def _aggregate_dataset_utility(result: DatasetAuditResult) -> Dict[str, Any]:
     # idle_ratio / effective_motion_ratio
     idle_ratios = _collect_measurement_values(result, "idle_ratio", "idle_ratio")
     effective_ratios = _collect_measurement_values(result, "idle_ratio", "effective_motion_ratio")
+    # FEAT-20261206-01 (D-4): action/state idle separation. _collect_measurement_values
+    # already skips None, so episodes whose state_idle_ratio is None (JSON null:
+    # state missing / non-finite / too short) are excluded from the state
+    # percentile set and counted by state_available_episodes instead.
+    action_idle_ratios = _collect_measurement_values(result, "idle_ratio", "action_idle_ratio")
+    state_idle_ratios = _collect_measurement_values(result, "idle_ratio", "state_idle_ratio")
+    state_emr_ratios = _collect_measurement_values(result, "idle_ratio", "state_effective_motion_ratio")
     if idle_ratios.size > 0:
         out["idle_ratio"] = {
             "idle_ratio": _percentile_dict(idle_ratios, (5.0, 50.0, 95.0)),
             "effective_motion_ratio": _percentile_dict(effective_ratios, (5.0, 50.0, 95.0)),
             "available_episodes": int(idle_ratios.size),
+            # D-4: action_idle_ratio mirrors idle_ratio per episode (explicit
+            # alias); its percentile set equals the legacy one.
+            "action_idle_ratio": _percentile_dict(action_idle_ratios, (5.0, 50.0, 95.0)),
+            "state_idle_ratio": _percentile_dict(state_idle_ratios, (5.0, 50.0, 95.0)),
+            "state_effective_motion_ratio": _percentile_dict(state_emr_ratios, (5.0, 50.0, 95.0)),
+            "state_available_episodes": int(state_idle_ratios.size),
         }
 
     # coverage (state_space_occupancy)
