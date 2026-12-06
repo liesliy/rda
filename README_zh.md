@@ -64,7 +64,7 @@ pip install robot-data-audit
 | 层级 | Extra | 解锁 |
 |---|---|---|
 | 核心（默认） | — | parquet 审计：完整性 + 时序/运动 + 数据集效用指标 |
-| 视觉 | `[video]` 或 `pip install av` | 视频视觉指标（冻结/时间戳对齐/流跨度·偏移·漂移/质量） |
+| 视觉 | `[video]` 或 `pip install av` | 视频视觉指标（冻结/时间跨度一致性/流跨度·偏移·漂移/质量） |
 | LeRobot | `[lerobot]` | 通过 lerobot 包加载 `.parquet` 数据集 |
 | 网页面板 | `[ui]` | Streamlit 网页面板 |
 | 全量 | `[all]` | 以上全部 |

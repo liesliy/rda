@@ -20,6 +20,8 @@ v0.9 changes:
   Existing metrics (unchanged):
   5. ``video_freeze`` — consecutive frozen video frames while the arm moves.
   6. ``video_timestamp_alignment`` — video span vs parquet timeline span.
+     Span only: the start offset between a video stream and the parquet
+     timeline is not verifiable (metadata carries no video start clock).
 
 Design constraints (aligned with the v1.1 roadmap):
 
@@ -1278,18 +1280,27 @@ class VideoFreezeMetric(MetricBase):
 # =========================================================================
 
 class VideoTimestampAlignmentMetric(MetricBase):
-    """VA-A: video span vs parquet timeline consistency.
+    """VA-A: video span vs parquet timeline span consistency.
 
     Reuses the (to_timestamp − from_timestamp) × fps span arithmetic from
     ``video_frame_integrity`` but compares it against the *parquet time
     axis* (last timestamp − first timestamp), catching systematic drift
     between the two timelines even when absolute frame counts pass.
+
+    Semantic boundary — spans only. This metric compares the *duration*
+    of each declared video span with the parquet time span. It does NOT
+    verify time alignment: the start offset between a video stream and
+    the parquet timeline is not verifiable from dataset metadata
+    (``from_timestamp`` is an offset inside the chunked video file, not
+    an episode start clock). Two streams of equal duration that start at
+    different times therefore PASS. Every PASS / REVIEW / EXCLUDE result
+    says so explicitly via ``details["start_offset"]``.
     """
 
     name = "video_timestamp_alignment"
     description = (
-        "VA-A: video time span vs parquet timeline consistency "
-        "(sample-alignment hard evidence)."
+        "VA-A: video time span vs parquet timeline span consistency "
+        "(span-only evidence; start offset not verifiable from metadata)."
     )
 
     _VALID_PROFILES = ("strict", "default", "lenient")
@@ -1330,13 +1341,13 @@ class VideoTimestampAlignmentMetric(MetricBase):
             return MetricResult.make_na(
                 name=self.name,
                 reason="no_video_features",
-                message="No video features; alignment check not applicable.",
+                message="No video features; span consistency check not applicable.",
             )
         if not fps:
             return MetricResult.make_na(
                 name=self.name,
                 reason="fps_unknown",
-                message="Loader did not provide fps; alignment check not applicable.",
+                message="Loader did not provide fps; span consistency check not applicable.",
             )
 
         ts = episode.timestamps
@@ -1344,7 +1355,7 @@ class VideoTimestampAlignmentMetric(MetricBase):
             return MetricResult.make_na(
                 name=self.name,
                 reason="no_timestamp_channel",
-                message="Episode has no timestamp channel; alignment check not applicable.",
+                message="Episode has no timestamp channel; span consistency check not applicable.",
             )
         parquet_span = float(ts[-1]) - float(ts[0])
         if not math.isfinite(parquet_span) or parquet_span <= 0:
@@ -1373,14 +1384,30 @@ class VideoTimestampAlignmentMetric(MetricBase):
             return MetricResult.make_na(
                 name=self.name,
                 reason="no_chunk_timestamps",
-                message="Video features carry no chunk timestamps; alignment not applicable.",
+                message="Video features carry no chunk timestamps; span consistency check not applicable.",
             )
 
         worst = max(checked, key=lambda c: abs(c["delta_ratio"]))
         soft_tol = self._profile_cfg["review_threshold"]
         hard_tol = self._profile_cfg["exclude_threshold"]
-        details = {"checked": checked, "tolerances": {
-            "soft": soft_tol, "hard": hard_tol, "profile": self.profile}}
+        details = {
+            "checked": checked,
+            "tolerances": {
+                "soft": soft_tol, "hard": hard_tol, "profile": self.profile},
+            # Scope marker, not a measurement: no start-offset number is
+            # computed anywhere in this metric (see class docstring).
+            "start_offset": {
+                "verifiable": False,
+                "reason": "video_start_clock_not_in_metadata",
+                "note": (
+                    "Start offset of the video stream relative to the parquet "
+                    "timeline is not verifiable: dataset metadata carries no "
+                    "video start clock (from_timestamp is an offset inside the "
+                    "chunked video file, not an episode start time). Only spans "
+                    "were compared."
+                ),
+            },
+        }
 
         if abs(worst["delta_ratio"]) > hard_tol:
             feat_desc = "; ".join(
@@ -1394,7 +1421,8 @@ class VideoTimestampAlignmentMetric(MetricBase):
                 message=(
                     f"Video/parquet timeline span mismatch beyond "
                     f"{hard_tol:.0%}: {feat_desc}. Frame-index "
-                    f"training would silently sample misaligned moments."
+                    f"training would silently sample misaligned moments. "
+                    f"Spans only: start offset not verifiable from metadata."
                 ),
                 details=details,
             )
@@ -1407,7 +1435,8 @@ class VideoTimestampAlignmentMetric(MetricBase):
                 },
                 message=(
                     f"Video/parquet span drift {worst['delta_ratio']:+.1%} on "
-                    f"{worst['feature']} — within hard tolerance but worth a look."
+                    f"{worst['feature']} — within hard tolerance but worth a look. "
+                    f"Spans only: start offset not verifiable from metadata."
                 ),
                 details=details,
             )
@@ -1421,7 +1450,8 @@ class VideoTimestampAlignmentMetric(MetricBase):
             message=(
                 f"Video/parquet timeline spans consistent across "
                 f"{len(checked)} camera stream(s) (worst drift "
-                f"{worst['delta_ratio']:+.1%})."
+                f"{worst['delta_ratio']:+.1%}). Spans only: start offset "
+                f"not verifiable from metadata."
             ),
             details=details,
         )

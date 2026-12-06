@@ -180,6 +180,8 @@ RDA 不追求"通用好"，而是定义"**可训练性**"——数据是否适�
 
 对于**视频流**，额外依赖 PTS（presentation timestamp）或 parquet 的逐帧 timestamp。如果只有帧号没有物理时间戳 → **N/A，并建议硬件触发或启用 PTS 重录**。
 
+**边界说明（`video_timestamp_alignment`，2026-12-06）**：该指标只验证**视频与 parquet 的时长跨度一致**（视频声明跨度 `to_timestamp − from_timestamp` 对 parquet 首末 timestamp 差），**不验证起始时刻对齐**——等时长、不同起点的视频流会判 PASS。LeRobot 元数据不含视频起始时钟（v3.0 的 `from_timestamp` 是分块视频文件内的相对偏移，不是 episode 起始时间），起点偏移无法从元数据核验，因此实现不输出任何偏移数值，pass/review/exclude 结果的 `details["start_offset"]` 恒标注 `verifiable: false`（reason `video_start_clock_not_in_metadata`）。报告中的 "Verified" 指**跨度一致性检查已完成**，不是「时间对齐已验证」。
+
 `video_stream_temporal_drift` 还拟合**时钟漂移率** `offset(t) = a + b·t`，单位 ms/min，抓"两个时钟越走越不齐"的长期问题。
 
 ### 空间对齐（目前只部分实现）

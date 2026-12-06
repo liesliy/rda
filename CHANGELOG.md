@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### Fixed
+- **`video_timestamp_alignment` 声明收窄：只验证视频与 parquet 的时长跨度一致，不验证时间对齐**。
+  指标名、`description`（"sample-alignment hard evidence"）与 UI 显示名「视频-时间线对齐」
+  共同向报告读者声明「时间对齐已验证」，但实现只比较跨度：视频声明跨度
+  `to_timestamp − from_timestamp` 对 parquet 首末 timestamp 差求相对偏差，等时长、
+  不同起点的视频流会判 PASS（合成复现：两相机跨度均 10 s、`cam_b` 起点 +0.3 s → PASS）。
+  **未按原需求改用起点偏移 `video_t0 − parquet_t0` 判据**，因为该量在 LeRobot 元数据中
+  不可测（2026-12-06 实测）：v3.0 的 `from_timestamp` 是分块视频文件内的相对偏移而非
+  episode 起始时间（真实 `lerobot_folding` 前 60 集 × 3 相机，`to − from ==
+  num_frames/fps` 180/180，同集跨相机 `from` 最大差 805.067 s；按该判据 56/60 集会被判
+  超差，全是分块伪值）；v2.x loader 硬编码 `from_timestamp=0.0` /
+  `to_timestamp=num_frames/fps`（读码 `rda/io/lerobot_loader.py:1226-1227`，本机无
+  v2.x 数据，未实测）；MP4 容器无采集起始时钟（本机仅 base 相机 1 个真实文件，n=1）。
+  conform 侧同根因记录见 `rda/conform/checks.py:543-557`。用户裁决「不造假数」：跨度检查
+  继续出 PASS/REVIEW/EXCLUDE，文案只声明跨度一致性。改动：`description`、类与模块
+  docstring、全部 message（pass/review/exclude + 4 条 NA）去掉 "alignment" 并注明起点
+  偏移不可核验；pass/review/exclude 结果的 `details` 新增
+  `"start_offset": {"verifiable": false, "reason": "video_start_clock_not_in_metadata",
+  "note": "…"}`（范围标记，不含任何数值；NA 结果不带该字段）；UI 显示名 `vis_vta_name`
+  改为「视频-时间线跨度一致性」/ "Video–timeline span consistency"。**未改**：metric 名 /
+  reason 码 / `measurement` 键 / 判定阈值与分支 / verdict 矩阵 / 报告 schema 1.5 /
+  golden 基线 / `rda/report/**`；JSON 报告中本指标的 `"verifiability": "Verified"` 是
+  类别标签，含义为「跨度一致性检查已完成」，不是「时间对齐已验证」。新增
+  `tests/test_video_timestamp_alignment_scope.py`（53 例）；全量回归由 **527 passed /
+  7 skipped** 增至 **580 passed / 7 skipped**（+53 为新增测试，skipped 不变），
+  invariant guards 8 passed、golden 11 passed（verdict 分布 pinned 未回退），退出码均 0
+  （2026-12-06 QA 独立实测）；真实 `lerobot_folding` v3.0 前 60 集逐集 status 前后 60/60
+  一致（真实数据上无 review/exclude 样本）。决策见
+  `project-knowledge/decisions/accepted/D-010-video-timestamp-alignment-span-only.md`。
+
 ## 0.12.9 - 2026-12-06
 
 
