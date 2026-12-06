@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.12.10 - 2026-12-06
+
+
 ### Fixed
 - **`video_timestamp_alignment` 声明收窄：只验证视频与 parquet 的时长跨度一致，不验证时间对齐**。
   指标名、`description`（"sample-alignment hard evidence"）与 UI 显示名「视频-时间线对齐」
