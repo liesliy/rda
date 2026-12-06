@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.12.9 - 2026-12-06
+
+
 ### Fixed
 - **加速度未除时间步：改为速度差分除以同一 `dt`，无效时间步返回带原因码的 NA（P1）**。
   `rda/metrics/motion.py::VelocityMetric.compute` 原为 `acc = np.diff(vel, axis=0)`（未除
@@ -14,8 +17,7 @@
   `acceleration_scale`、`acceleration_scale_source`），与 provenance 公式
   `acceleration = diff(velocity)/dt` 一致；不改 verdict / 四态 / 报告 schema 1.5。门禁实测
   （2026-12-04，QA 与研发两次独立跑一致）：invariant guards 8 passed、golden 11 passed
-  （verdict 分布 pinned 未回退）、全量 514 passed / 7 skipped，退出码均 0。版本 0.12.8
-  不 bump（本任务非发版）。
+  （verdict 分布 pinned 未回退）、全量 514 passed / 7 skipped，退出码均 0。
 
 ## 0.12.8 - 2026-12-04
 
