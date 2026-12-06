@@ -231,9 +231,26 @@ def test_ac1_details_only_gain_start_offset(case):
     r = _compute(case)
     expected_keys = set(case["details"]) | ({"start_offset"} if case in _NON_NA else set())
     assert set(r.details) == expected_keys
+
+    # pytest 9.2 dropped support for nested structures in pytest.approx(),
+    # so compare the tree ourselves and use approx only on scalar floats.
+    def assert_close(actual, expected, path):
+        if isinstance(expected, dict):
+            assert set(actual) == set(expected), path
+            for sub_key, sub_value in expected.items():
+                assert_close(actual[sub_key], sub_value, f"{path}.{sub_key}")
+        elif isinstance(expected, (list, tuple)):
+            assert len(actual) == len(expected), path
+            for index, (actual_item, expected_item) in enumerate(zip(actual, expected)):
+                assert_close(actual_item, expected_item, f"{path}[{index}]")
+        elif isinstance(expected, float):
+            assert actual == pytest.approx(expected), path
+        else:
+            assert actual == expected, path
+
     for key in ("checked", "tolerances"):
         if key in case["details"]:
-            assert r.details[key] == pytest.approx(case["details"][key]), key
+            assert_close(r.details[key], case["details"][key], key)
 
 
 def test_ac1_matrix_covers_required_cases():
