@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Fixed
+- **基准修正：G1_WBT joint_limit 注入映射纠错（索引 7-35，0-6 为根位姿）**。2026-09-15
+  基准（`benchmarks/g1_wbt_brainco_pickup_pillow.md`）把 Unitree 官方 29-DOF 限位表按
+  索引 0-28 直接对到 36 维 `robot_q_current`，而其 0-6 维实为根位置+四元数、29 个关节
+  位于 7-35 维，原违反表（如 "WAIST_ROLL 24.31%"）属映射错位伪象。what-if-lab 指出该
+  错位（致谢），并经数据集自身 schema 与数值范围独立证实。已用正确映射对全量
+  300 集 / 177,811 帧重跑：全部 300 集仍 EXCLUDE，但原因改为真实的边缘超限（双膝
+  与腰俯仰分别在 265/295/290 集中超出文档限位 0.1°–1.3°，其余 23/29 关节零违反）；
+  基准文档已改写，原始数字见 `benchmarks/g1_wbt_joint_limit_rerun_20261216.json`。
+- 新增 `benchmarks/g1_joint_limit_inject.py`（限位表 + 索引映射 + 维度语义不符时
+  fail-fast 防护）与 `benchmarks/g1_joint_limit_rerun.py`（层级子状态重构 + 全量重跑），
+  附 15 项单测（`tests/test_g1_joint_limit_inject.py`）。
+
 ## 0.13.0 - 2026-12-16
 
 

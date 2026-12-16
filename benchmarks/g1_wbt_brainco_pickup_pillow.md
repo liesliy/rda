@@ -8,6 +8,14 @@ This is a single-dataset reproducibility record for the Unitree G1 humanoid robo
 teleoperation dataset. Dataset was audited with RDA 0.9.8 at default thresholds,
 zero tuning. All data is real, downloaded from HuggingFace Hub.
 
+> **2026-12-16 correction**: the manual joint-limit injection below originally
+> mapped the official 29-DOF limits onto state dims 0-28 — a wrong mapping
+> (dims 0-6 are root pose, joints live at dims 7-35). The Joint Limit Analysis
+> was re-run with the corrected mapping; the original violation table was a
+> mapping artifact and has been superseded. See
+> [Joint Limit Analysis](#joint-limit-analysis) for the corrected numbers.
+> Credit: what-if-lab flagged the misalignment.
+
 **v0.9.8 key change**: Added `_resolve_state_array()` to support LeRobot v3.0+
 hierarchical state fields (e.g. `state.robot_q_current`, `state.ee_state`,
 `state.hand_state`), which this dataset uses. Without this fix, velocity,
@@ -24,7 +32,7 @@ coverage, and joint_limit metrics would return N/A.
 | FPS | 30 |
 | Median duration | 18.87 s |
 | Duration range | 12.3 – 37.2 s |
-| State dims | robot_q_current (36D), ee_state (12D), hand_state (12D) |
+| State dims | robot_q_current (36D), ee_state (12D), hand_state (12D) \* |
 | Video streams | 4× (head_stereo_left, head_stereo_right, wrist_left, wrist_right) |
 | Format | LeRobot v3.0+ hierarchical field naming |
 
@@ -51,7 +59,7 @@ coverage, and joint_limit metrics would return N/A.
 | video_stream_temporal_offset | pass — 0 ms offset across all stream pairs |
 | video_stream_temporal_drift | pass — 0 ms/min drift |
 | video_stream_presence | **fail (278/300)** — episodes 22–299 have no local video |
-| joint_limit | `na` — dataset metadata does not include joint limits (300/300) |
+| joint_limit | `na` in the 0.9.8 pipeline — no limits in metadata (300/300); manual injection re-run 2026-12-16: **fail 300/300**, see [Joint Limit Analysis](#joint-limit-analysis) |
 | sensor_synchronization | `na` — no stream timestamps in metadata (300/300) |
 
 ### Layer 2: Temporal & Motion
@@ -73,29 +81,64 @@ coverage, and joint_limit metrics would return N/A.
 | distribution | stable | Duration p10=15.0s, p50=18.9s, p90=25.4s |
 | path_length | available | p50 = 32.57 |
 
-## Joint Limit Analysis (Manual Injection)
+## Joint Limit Analysis
 
-The dataset metadata does not include joint limits. We manually injected the
-G1 29-DOF official joint limits (from [Unitree developer docs](https://support.unitree.com/home/en/G1_developer/joint_limit))
-padded to 36 dimensions with ±π defaults for the 7 extra DOFs.
+The dataset metadata does not include joint limits. Limits were injected
+manually: the official G1 29-DOF joint limits (from
+[Unitree developer docs](https://support.unitree.com/home/en/G1_developer/joint_limit))
+mapped onto the correct state dimensions.
 
-**Result: All 300 episodes fail (EXCLUDE).**
+### 2026-09-15 run (superseded — wrong mapping)
 
-| Joint (index) | Violation Rate | Actual Range | Configured Limit |
-|---|---|---|---|
-| WAIST_ROLL (13) | **24.31%** | [-1.70, 0.17] | [-0.52, 0.52] |
-| R_LEG_ANKLE_PITCH (10) | **21.52%** | [-0.09, 2.23] | [-0.87, 0.52] |
-| L_LEG_ANKLE_ROLL (5) | 8.26% | [-0.59, 0.23] | [-0.26, 0.26] |
-| R_LEG_ANKLE_ROLL (11) | 7.62% | [-0.59, 0.11] | [-0.26, 0.26] |
-| R_LEG_KNEE (9) | 4.16% | [-0.26, 0.03] | [-0.09, 2.88] |
-| L_LEG_HIP_ROLL (1) | 2.25% | [-0.18, 0.02] | [-0.52, 2.97] |
-| L_LEG_HIP_PITCH (0) | 0.59% | [-0.09, 0.75] | [-2.53, 2.88] |
+The original run mapped official joint i to state dim i (0-28), treating
+dims 0-6 as joints. Dims 0-6 are actually root position (3) + root
+quaternion (4); the 29 body joints live at dims 7-35. That run reported
+phantom violations (e.g. "WAIST_ROLL (13) 24.31%") which were mapping
+artifacts, not hardware limit breaches; its table is superseded and kept
+only in git history. The misalignment was flagged by what-if-lab (2026-12)
+and independently corroborated by the dataset's own schema.
 
-**Interpretation**: The 36D `robot_q_current` field likely uses a different joint
-ordering than the official 29-DOF docs, or includes hand/finger DOFs interleaved
-with body joints. The violations may reflect a mapping mismatch rather than
-actual hardware limit breaches. A GitHub issue has been opened on
-`unitreerobotics/unitree_lerobot` requesting clarification.
+### 2026-12-16 re-run (corrected mapping)
+
+Upstream note: the HuggingFace repo re-serialized this dataset on 2026-09-30
+and the flat 36-D `robot_q_current` field is no longer distributed. The
+equivalent flat array was reconstructed from the current hierarchical
+sub-states as `state_base_pose(7) || lower_body(15) || left_arm(7) ||
+right_arm(7)`, with the block order verified against the data before any
+number was published: dims 3-6 are quaternion components (max |v| = 1.0),
+frame/episode counts are unchanged (177,811 / 300), and the reconstructed
+joint ranges match the official bounds. Dims 0-6 carry a ±10 non-physical
+sentinel (0 violations observed; max |root position| = 4.10 m).
+
+**Result: All 300 episodes EXCLUDE — now for real, marginal overshoots:**
+
+| Joint (state dim) | Violating frames | Rate | Actual range | Configured limit |
+|---|---|---|---|---|
+| R_LEG_KNEE (16) | 32,613 | **18.34%** | [-0.103, 2.256] | [-0.087, 2.88] |
+| WAIST_PITCH (21) | 28,149 | **15.83%** | [-0.101, 0.542] | [-0.52, 0.52] |
+| L_LEG_KNEE (10) | 23,374 | **13.15%** | [-0.098, 2.227] | [-0.087, 2.88] |
+| L_WRIST_ROLL (26) | 62 | 0.03% (1 ep) | [-1.982, 0.323] | [-1.972, 1.972] |
+| R_LEG_ANKLE_ROLL (18) | 5 | <0.01% (4 eps) | [-0.167, 0.263] | [-0.262, 0.262] |
+| L_LEG_ANKLE_ROLL (12) | 1 | <0.01% (1 ep) | [-0.264, 0.173] | [-0.262, 0.262] |
+
+The other 23 of 29 joints have zero violations across all 177,811 frames.
+
+**Interpretation**: the mapping mismatch is confirmed and corrected — the
+2026-09-15 violations were artifacts of injecting joint limits at the wrong
+state dims. The remaining violations are real but marginal: every overshoot
+is within ~0.002–0.022 rad (0.1°–1.3°) of the documented bound. Both knees
+(265 / 295 of 300 episodes) and waist pitch (290 of 300) exceed repeatedly
+across the dataset — consistent with the documented limits being slightly
+conservative relative to the teleoperator's actual range (or a small
+calibration offset), not with erratic control. A GitHub issue had been
+opened on `unitreerobotics/unitree_lerobot` requesting clarification of the
+joint ordering; the ordering question is now settled by the dataset's own
+schema.
+
+Tooling (added 2026-12-16): `benchmarks/g1_joint_limit_inject.py` (limit
+table + mapping + dimension-mismatch guard) and
+`benchmarks/g1_joint_limit_rerun.py` (reconstruction + rerun). Raw numbers:
+`benchmarks/g1_wbt_joint_limit_rerun_20261216.json`.
 
 ## Video Quality Summary (22 Episodes)
 
@@ -133,3 +176,11 @@ rda audit G1_WBT_Brainco_Pickup_Pillow --full --platform g1_wbt -o report.json
 ```
 
 JSON report: `rda_report_v098_full.json` (available on request).
+
+Joint-limit re-run (2026-12-16 mapping):
+
+```bash
+# from the repository root; requires the dataset's tabular files locally
+python benchmarks/g1_joint_limit_inject.py <dataset_root> --dry-run
+python benchmarks/g1_joint_limit_rerun.py <dataset_root> --output rerun.json
+```
