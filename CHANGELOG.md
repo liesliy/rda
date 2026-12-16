@@ -6,52 +6,74 @@
 
 
 ### Fixed
-- **基准修正：G1_WBT joint_limit 注入映射纠错（索引 7-35，0-6 为根位姿）**。2026-09-15
-  基准（`benchmarks/g1_wbt_brainco_pickup_pillow.md`）把 Unitree 官方 29-DOF 限位表按
-  索引 0-28 直接对到 36 维 `robot_q_current`，而其 0-6 维实为根位置+四元数、29 个关节
-  位于 7-35 维，原违反表（如 "WAIST_ROLL 24.31%"）属映射错位伪象，并经数据集自身
-  schema 与数值范围独立证实。已用正确映射对全量
-  300 集 / 177,811 帧重跑：全部 300 集仍 EXCLUDE，但原因改为真实的边缘超限（双膝
-  与腰俯仰分别在 265/295/290 集中超出文档限位 0.1°–1.3°，其余 23/29 关节零违反）；
-  基准文档已改写，原始数字见 `benchmarks/g1_wbt_joint_limit_rerun_20261216.json`。
-- 新增 `benchmarks/g1_joint_limit_inject.py`（限位表 + 索引映射 + 维度语义不符时
-  fail-fast 防护）与 `benchmarks/g1_joint_limit_rerun.py`（层级子状态重构 + 全量重跑），
-  附 15 项单测（`tests/test_g1_joint_limit_inject.py`）。
+- **Benchmark correction: G1_WBT joint_limit injection mapping fixed (indices 7-35 are
+  joints; 0-6 are root pose)**. The 2026-09-15 benchmark
+  (`benchmarks/g1_wbt_brainco_pickup_pillow.md`) had mapped the official Unitree 29-DOF
+  joint limit table onto dims 0-28 of the 36-D `robot_q_current` state, while dims 0-6
+  are actually root position + orientation quaternion and the 29 joints live at dims
+  7-35; the old violation table (e.g. "WAIST_ROLL 24.31%") was a mapping artifact, as
+  independently confirmed by the dataset's own schema and per-dim value ranges. The
+  joint_limit analysis was re-run on the full 300 episodes / 177,811 frames with the
+  correct mapping: all 300 episodes are still EXCLUDE, but the cause is now genuine
+  marginal overshoot (both knees and waist pitch exceed the documented limits by only
+  0.1°-1.3°, in 265/295/290 episodes respectively; the other 23 of 29 joints have zero
+  violations). The benchmark document was rewritten; raw numbers are recorded in
+  `benchmarks/g1_wbt_joint_limit_rerun_20261216.json`.
+- Added `benchmarks/g1_joint_limit_inject.py` (limit table + index mapping + fail-fast
+  guard that rejects injection when limit dimensions do not match the state dimension
+  semantics) and `benchmarks/g1_joint_limit_rerun.py` (hierarchical sub-state
+  reconstruction + full re-run), with 15 unit tests
+  (`tests/test_g1_joint_limit_inject.py`).
 
-### 致谢
-- 感谢 what-if-lab 指出 G1_WBT joint_limit 注入的索引映射错位（0-6 维为根位姿而非关节）。
+### Acknowledgments
+- Thanks to what-if-lab for spotting the index mapping error in the G1_WBT joint_limit
+  injection (dims 0-6 are root pose, not joints).
 
 ## 0.13.0 - 2026-12-16
 
 
 ### Fixed
-- **`check_frame_loss_rate` 口径修复：连续丢帧率按估算丢失帧数计，不再按 gap 事件数计
-  （breaking 语义：rate 只增不减，历史报告与新报告不可比）**。
-  `rda/conform/checks.py::check_frame_loss_rate` 原统计 gap 事件数
-  （`lost = int(np.sum(dt > cutoff))`，分母为帧间隔总数）：一个 10× 采样周期的间隔实际连续
-  丢失 9 帧只记 1 个事件，系统性低估丢帧率。现改为：仅对超过
-  `frame_loss_factor`×采样周期的间隔（`dt > cutoff` 严格大于，恰等于 cutoff 不计）按
-  `round(间隔/采样周期) − 1`（np.round，估算值）逐个累加估算丢失帧数；分母改为
-  **应有总帧数** = 现有帧数（各 episode 时间戳个数之和，含单帧 episode）+ 估算丢失帧数，
-  `rate = 估算丢失帧数 / 应有总帧数`，分母为 0 → UNDETERMINED。
-  **rate 只增不减**：同一数据集新口径 rate ≥ 旧口径，历史判 PASS 的数据集可能翻 FAIL，
-  历史报告与新报告不可比。metric key `consecutive_frame_loss_rate` 与 threshold 数值
-  （value=0.01 / comparator "<=" / binding=BINDING_ADVISORY「宜」）不变；报告 `details`
-  键更新：新增 `gap_count`、`lost_frames_estimated`、`total_frames_existing`、
-  `denominator_frames`、`cutoff_seconds`、`frame_loss_factor`、`max_interval_seconds`，
-  移除旧键 `lost_intervals`/`total_intervals`（全工作区核实未被 schema/golden pin）；
-  verdict 文案改为「连续丢帧率 X%（估算丢失 Y 帧 / 应有 Z 帧）」；method、threshold note
-  （`rda/conform/standards/gbz218_1.py`）、`frame_loss_factor` profile 字段描述、
-  报告第 6 节四处文本同步注明口径。**依据**：GB/Z 218.1-2026 条款 6.2.2.3 只规定
-  「连续丢帧率不宜超过 1%」（两个独立公开来源核实一致，数值与代码阈值表交叉验证吻合；
-  证据 `agent-work/STANDARD-TEXT-6223-20261216.md`），标准未定义计数口径与识别系数，
-  口径选择属工程决策，由用户 2026-12-16 拍板按丢失帧数计；决策见
-  `project-knowledge/decisions/accepted/D-011-frame-loss-rate-counts-missing-frames.md`。
-  新增 6 个 + 重写 1 个单测（多帧 gap 精确计数、cutoff 边界、多 gap 累加、单帧 episode
-  计入分母、fps 缺失 UNDETERMINED、恰好 1% 阈值 PASS）。门禁（2026-12-16 QA 独立实测，
-  退出码均 0）：全量 **586 passed / 7 skipped**、invariant guards 8 passed、golden 11 passed
-  （verdict 分布 pinned 未回退）、conform 单文件 72 passed。`docs/examples/` 静态示例
-  为旧口径历史示例，按约定不重生成。
+- **`check_frame_loss_rate` counting fixed: consecutive frame loss rate is now counted
+  in estimated missing frames, not gap events (breaking semantics: rate only increases;
+  historical and new reports are not comparable)**.
+  `rda/conform/checks.py::check_frame_loss_rate` previously counted gap events
+  (`lost = int(np.sum(dt > cutoff))` over the total number of frame intervals): a gap
+  spanning 10x the sampling period that actually lost 9 consecutive frames was counted
+  as 1 event, systematically underestimating the loss rate. It now accumulates
+  estimated missing frames per gap: only intervals exceeding
+  `frame_loss_factor` x sampling period (`dt > cutoff`, strictly greater; exactly
+  equal is not counted) contribute `round(interval / sampling_period) - 1` (np.round,
+  an estimate) each; the denominator becomes the **expected total frame count** =
+  existing frames (sum of per-episode timestamp counts, including single-frame
+  episodes) + estimated missing frames, `rate = estimated missing / expected total`,
+  and a zero denominator yields UNDETERMINED.
+  **Rate only increases**: for the same dataset the new rate is >= the old rate;
+  datasets that previously passed may now fail, and historical reports are not
+  comparable with new ones. The metric key `consecutive_frame_loss_rate` and the
+  threshold value (value=0.01 / comparator "<=" / binding BINDING_ADVISORY) are
+  unchanged. Report `details` keys updated: added `gap_count`,
+  `lost_frames_estimated`, `total_frames_existing`, `denominator_frames`,
+  `cutoff_seconds`, `frame_loss_factor`, `max_interval_seconds`; removed legacy keys
+  `lost_intervals`/`total_intervals` (verified across the workspace to be pinned by
+  neither schema nor golden). The verdict message now reads "consecutive frame loss
+  rate X% (estimated Y frames lost / Z frames expected)"; the method string, the
+  threshold note (`rda/conform/standards/gbz218_1.py`), the `frame_loss_factor`
+  profile field description, and section 6 of the report were updated to state the
+  counting basis in all four places. **Basis**: GB/Z 218.1-2026 clause 6.2.2.3 only
+  specifies that the consecutive frame loss rate should not exceed 1% (verified
+  against two independent public sources, cross-checked against the code threshold
+  table); the standard defines
+  neither the counting basis nor the gap identification factor, so the choice is an
+  engineering decision, made by the project owner on 2026-12-16 to count missing
+  frames.
+  6 tests added and 1 rewritten (exact multi-frame gap counting, cutoff boundary,
+  multiple gaps accumulated, single-frame episodes included in the denominator, fps
+  missing -> UNDETERMINED, exactly-1% threshold passes). Gates (independently re-run
+  by QA on 2026-12-16, all exit codes 0): full suite **586 passed / 7 skipped**,
+  invariant guards 8 passed, golden 11 passed (pinned verdict distribution, no
+  regression), conform file suite 72 passed. The static examples under
+  `docs/examples/` are historical examples under the old basis and are intentionally
+  not regenerated, per convention.
 
 ## 0.12.10 - 2026-12-06
 
