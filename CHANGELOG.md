@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.13.0 - 2026-12-16
+
+
 ### Fixed
 - **`check_frame_loss_rate` 口径修复：连续丢帧率按估算丢失帧数计，不再按 gap 事件数计
   （breaking 语义：rate 只增不减，历史报告与新报告不可比）**。
