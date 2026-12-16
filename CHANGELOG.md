@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.13.1 - 2026-12-16
+
+
 ### Fixed
 - **基准修正：G1_WBT joint_limit 注入映射纠错（索引 7-35，0-6 为根位姿）**。2026-09-15
   基准（`benchmarks/g1_wbt_brainco_pickup_pillow.md`）把 Unitree 官方 29-DOF 限位表按
