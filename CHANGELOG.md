@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### Fixed
+- **`check_frame_loss_rate` 口径修复：连续丢帧率按估算丢失帧数计，不再按 gap 事件数计
+  （breaking 语义：rate 只增不减，历史报告与新报告不可比）**。
+  `rda/conform/checks.py::check_frame_loss_rate` 原统计 gap 事件数
+  （`lost = int(np.sum(dt > cutoff))`，分母为帧间隔总数）：一个 10× 采样周期的间隔实际连续
+  丢失 9 帧只记 1 个事件，系统性低估丢帧率。现改为：仅对超过
+  `frame_loss_factor`×采样周期的间隔（`dt > cutoff` 严格大于，恰等于 cutoff 不计）按
+  `round(间隔/采样周期) − 1`（np.round，估算值）逐个累加估算丢失帧数；分母改为
+  **应有总帧数** = 现有帧数（各 episode 时间戳个数之和，含单帧 episode）+ 估算丢失帧数，
+  `rate = 估算丢失帧数 / 应有总帧数`，分母为 0 → UNDETERMINED。
+  **rate 只增不减**：同一数据集新口径 rate ≥ 旧口径，历史判 PASS 的数据集可能翻 FAIL，
+  历史报告与新报告不可比。metric key `consecutive_frame_loss_rate` 与 threshold 数值
+  （value=0.01 / comparator "<=" / binding=BINDING_ADVISORY「宜」）不变；报告 `details`
+  键更新：新增 `gap_count`、`lost_frames_estimated`、`total_frames_existing`、
+  `denominator_frames`、`cutoff_seconds`、`frame_loss_factor`、`max_interval_seconds`，
+  移除旧键 `lost_intervals`/`total_intervals`（全工作区核实未被 schema/golden pin）；
+  verdict 文案改为「连续丢帧率 X%（估算丢失 Y 帧 / 应有 Z 帧）」；method、threshold note
+  （`rda/conform/standards/gbz218_1.py`）、`frame_loss_factor` profile 字段描述、
+  报告第 6 节四处文本同步注明口径。**依据**：GB/Z 218.1-2026 条款 6.2.2.3 只规定
+  「连续丢帧率不宜超过 1%」（两个独立公开来源核实一致，数值与代码阈值表交叉验证吻合；
+  证据 `agent-work/STANDARD-TEXT-6223-20261216.md`），标准未定义计数口径与识别系数，
+  口径选择属工程决策，由用户 2026-12-16 拍板按丢失帧数计；决策见
+  `project-knowledge/decisions/accepted/D-011-frame-loss-rate-counts-missing-frames.md`。
+  新增 6 个 + 重写 1 个单测（多帧 gap 精确计数、cutoff 边界、多 gap 累加、单帧 episode
+  计入分母、fps 缺失 UNDETERMINED、恰好 1% 阈值 PASS）。门禁（2026-12-16 QA 独立实测，
+  退出码均 0）：全量 **586 passed / 7 skipped**、invariant guards 8 passed、golden 11 passed
+  （verdict 分布 pinned 未回退）、conform 单文件 72 passed。`docs/examples/` 静态示例
+  为旧口径历史示例，按约定不重生成。
+
 ## 0.12.10 - 2026-12-06
 
 

@@ -367,16 +367,136 @@ def test_core_missing_rate_one_cell_below_threshold_passes(tmp_path: Path):
 
 
 def test_frame_loss_rate_exactly_at_threshold_passes(tmp_path: Path):
-    """丢帧率 comparator 是 "<="，恰好 1% 即满足。"""
-    ds = write_dataset(tmp_path / "ds", n_episodes=1, frames_per_ep=101, fps=30)
-    # 手工造出 100 个间隔，其中 1 个超阈值 → 恰好 1%
-    ts = np.arange(101, dtype=np.float64) / 30.0
-    ts[50] = ts[49] + 1.0  # 一个巨大的间隔 → 1 个丢帧
+    """丢帧率 comparator 是 "<="，恰好 1% 即满足。
+
+    新口径（按丢失帧数计）：现有 99 帧 + 一个 2×period 的 gap（丢 1 帧）
+    → rate = 1 / (99 + 1) = 0.01。
+    """
+    ds = write_dataset(tmp_path / "ds", n_episodes=1, frames_per_ep=99, fps=30)
+    idx = np.arange(99)
+    # 第 49→50 帧之间隔 2×period：round(2) − 1 = 1 帧
+    ts = np.where(idx <= 49, idx, idx + 1).astype(np.float64) / 30.0
     _rewrite_timestamps(ds, ts)
     it = item(run_conformance(ds), "consecutive_frame_loss_rate")
     assert it.value == pytest.approx(0.01)
     assert it.verdict == Verdict.PASS
     assert it.binding == "宜"
+    d = it.details
+    assert d["gap_count"] == 1
+    assert d["lost_frames_estimated"] == 1
+    assert d["total_frames_existing"] == 99
+    assert d["denominator_frames"] == 100
+    assert d["denominator_frames"] == d["total_frames_existing"] + d["lost_frames_estimated"]
+    # 旧键必须移除
+    assert "lost_intervals" not in d
+    assert "total_intervals" not in d
+    # 口径必须写进 method
+    assert "丢失帧数" in it.method
+    assert "估算" in it.method
+
+
+def test_frame_loss_rate_counts_missing_frames_not_gap_events(tmp_path: Path):
+    """一个 10×period 的 gap 估 9 个丢失帧，而不是像旧口径那样记 1 个事件。"""
+    ds = write_dataset(tmp_path / "ds", n_episodes=1, frames_per_ep=50, fps=30)
+    idx = np.arange(50)
+    # 第 24→25 帧之间隔 10×period：round(10) − 1 = 9 帧
+    ts = np.where(idx <= 24, idx, idx + 9).astype(np.float64) / 30.0
+    _rewrite_timestamps(ds, ts)
+    it = item(run_conformance(ds), "consecutive_frame_loss_rate")
+    d = it.details
+    assert d["gap_count"] == 1
+    assert d["lost_frames_estimated"] == 9
+    assert d["total_frames_existing"] == 50
+    assert d["denominator_frames"] == 59
+    assert it.value == pytest.approx(9 / 59)
+    assert it.verdict == Verdict.FAIL
+    # verdict 文本按新口径表述
+    assert "估算丢失 9 帧" in it.note
+    assert "应有 59 帧" in it.note
+
+
+def test_frame_loss_rate_cutoff_boundary_exact_not_counted(tmp_path: Path):
+    """dt 恰等于 1.5×period（cutoff）：识别条件是严格大于 → 不计。
+
+    用 fps=32：period=1/32 与 cutoff=1.5/32 都是二进制精确值，避免
+    浮点误差把"恰好等于"变成"略微超过"。
+    """
+    ds = write_dataset(tmp_path / "ds", n_episodes=1, frames_per_ep=10, fps=32)
+    # 帧序号（×1/32 秒）：0 1 2 3 4 5.5 6.5 7.5 8.5 9.5 —— 第 4→5 帧间隔
+    # 恰为 1.5×period（11/64 − 8/64 = 3/64，二进制精确），之后恢复正常
+    ts = np.concatenate([np.arange(5), np.arange(5) + 5.5]).astype(np.float64) / 32.0
+    _rewrite_timestamps(ds, ts)
+    it = item(run_conformance(ds), "consecutive_frame_loss_rate")
+    assert it.details["gap_count"] == 0
+    assert it.details["lost_frames_estimated"] == 0
+    assert it.value == pytest.approx(0.0)
+    assert it.verdict == Verdict.PASS
+
+
+def test_frame_loss_rate_cutoff_boundary_slightly_over_counts_one(tmp_path: Path):
+    """dt = 1.5×period + ε：超过 cutoff → round(1.5+ε) − 1 = 1 帧。"""
+    ds = write_dataset(tmp_path / "ds", n_episodes=1, frames_per_ep=10, fps=32)
+    ts = np.concatenate(
+        [np.arange(5), np.arange(5) + 5.5001]).astype(np.float64) / 32.0
+    _rewrite_timestamps(ds, ts)
+    it = item(run_conformance(ds), "consecutive_frame_loss_rate")
+    assert it.details["gap_count"] == 1
+    assert it.details["lost_frames_estimated"] == 1
+    assert it.details["denominator_frames"] == 11
+    assert it.value == pytest.approx(1 / 11)
+    assert it.verdict == Verdict.FAIL
+
+
+def test_frame_loss_rate_multiple_gaps_accumulate(tmp_path: Path):
+    """多个 gap 的估算丢失帧数累加：3×period 丢 2 帧 + 4×period 丢 3 帧 = 5 帧。"""
+    ds = write_dataset(tmp_path / "ds", n_episodes=1, frames_per_ep=20, fps=32)
+    # 帧序号：两个跳变（+3、+4），其余间隔均为 1×period
+    ts = np.array([0, 1, 2, 3, 4, 7, 8, 9, 10, 11,
+                   15, 16, 17, 18, 19, 20, 21, 22, 23, 24], dtype=np.float64) / 32.0
+    _rewrite_timestamps(ds, ts)
+    it = item(run_conformance(ds), "consecutive_frame_loss_rate")
+    d = it.details
+    assert d["gap_count"] == 2
+    assert d["lost_frames_estimated"] == 5
+    assert d["total_frames_existing"] == 20
+    assert d["denominator_frames"] == 25
+    assert it.value == pytest.approx(0.2)
+    assert it.verdict == Verdict.FAIL
+
+
+def test_frame_loss_rate_denominator_includes_single_frame_episode(tmp_path: Path):
+    """分母 = 现有帧数 + 估算丢失帧数，且单帧 episode 也计入现有帧数。
+
+    不能沿用 _episode_diffs 的 dt.size（它会跳过 <2 帧的 episode）：
+    本例 ep0 有 31 帧（含一个 2×period gap → 丢 1 帧）、ep1 只有 1 帧
+    （无间隔），现有帧数 = 32；若误用 dt.size（=29）分母就错了。
+    """
+    ds = write_dataset(tmp_path / "ds", n_episodes=2, frames_per_ep=16, fps=30)
+    ep0_idx = np.arange(31)
+    ep0_ts = np.where(ep0_idx <= 15, ep0_idx, ep0_idx + 1).astype(np.float64) / 30.0
+    ep_index = np.concatenate([np.zeros(31, dtype=np.int64), np.ones(1, dtype=np.int64)])
+    ts = np.concatenate([ep0_ts, np.zeros(1, dtype=np.float64)])
+    _rewrite_episode_timestamps(ds, ep_index, ts)
+    it = item(run_conformance(ds), "consecutive_frame_loss_rate")
+    d = it.details
+    assert d["gap_count"] == 1
+    assert d["lost_frames_estimated"] == 1
+    assert d["total_frames_existing"] == 32  # 31 + 1（单帧 episode 计入）
+    assert d["denominator_frames"] == 33
+    assert it.value == pytest.approx(1 / 33)
+
+
+def test_frame_loss_rate_missing_fps_is_undetermined(tmp_path: Path):
+    """fps 缺失 → UNDETERMINED，不回退到任何默认周期。"""
+    ds = write_dataset(tmp_path / "ds", n_episodes=1, frames_per_ep=10, fps=30)
+    info_path = ds / "meta" / "info.json"
+    info = json.loads(info_path.read_text(encoding="utf-8"))
+    del info["fps"]
+    info_path.write_text(json.dumps(info), encoding="utf-8")
+    it = item(run_conformance(ds), "consecutive_frame_loss_rate")
+    assert it.verdict == Verdict.UNDETERMINED
+    assert it.value is None
+    assert "fps" in it.note
 
 
 def test_task_kinds_exactly_at_threshold_passes(tmp_path: Path):
@@ -400,6 +520,21 @@ def _rewrite_timestamps(root: Path, ts: np.ndarray) -> None:
     path = root / "data" / "chunk-000" / "file-000.parquet"
     table = pq.read_table(path)
     cols = {name: table.column(name) for name in table.schema.names}
+    cols["timestamp"] = pa.array(ts.tolist())
+    pq.write_table(pa.table(cols), path)
+
+
+def _rewrite_episode_timestamps(root: Path, ep_index: np.ndarray,
+                                ts: np.ndarray) -> None:
+    """把 data parquet 的 episode_index + timestamp 列整体替换。
+
+    用于构造各 episode 帧数不等的数据集（如含单帧 episode），行数不变，
+    其余列沿用原表（行数一致，直接换这两列即可）。
+    """
+    path = root / "data" / "chunk-000" / "file-000.parquet"
+    table = pq.read_table(path)
+    cols = {name: table.column(name) for name in table.schema.names}
+    cols["episode_index"] = pa.array(ep_index.tolist())
     cols["timestamp"] = pa.array(ts.tolist())
     pq.write_table(pa.table(cols), path)
 

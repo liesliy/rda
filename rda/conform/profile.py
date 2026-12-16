@@ -126,7 +126,9 @@ class ConformProfile(BaseModel):
     frame_loss_factor: float = Field(
         default=FRAME_LOSS_FACTOR, gt=1.0,
         description=(
-            "帧间隔超过 frame_loss_factor × 标称采样周期即计为丢帧。"
+            "帧间隔超过 frame_loss_factor × 标称采样周期的间隔识别为丢帧 "
+            "gap，其连续丢失帧数按 round(间隔/采样周期) − 1 估算（标准未"
+            "定义计数口径，本实现按丢失帧数计，分母为应有总帧数）。"
             "标准未规定该系数，属工程口径，可配置。"
         ),
     )

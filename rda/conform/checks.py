@@ -488,47 +488,83 @@ def check_timestamp_jitter(view, profile: ConformProfile, options) -> Conformanc
 
 
 def check_frame_loss_rate(view, profile: ConformProfile, options) -> ConformanceItem:
-    """6.2.2.3：连续丢帧率 ≤ 1%。"""
+    """6.2.2.3：连续丢帧率 ≤ 1%（按丢失帧数计，估算值）。
+
+    口径（用户裁决 2026-12-16，方案 2）：
+      * 对每个 dt > cutoff 的间隔（gap），估算连续丢失帧数
+        ``round(dt / 采样周期) − 1``（np.round；dt 恰等于 cutoff 不计，
+        因为识别条件是严格大于）；
+      * 分母 = **应有总帧数** = 现有帧数 + 估算丢失帧数；
+      * rate = 估算丢失帧数 / 应有总帧数。
+    现有帧数统计用 ``view.timestamps_by_episode()`` 各 episode 时间戳个数
+    之和（含单帧 episode）——不能沿用 ``_episode_diffs`` 的 dt.size，后者
+    会跳过 <2 帧的 episode，把单帧 episode 从分母里漏掉。
+    """
     th = profile.threshold("consecutive_frame_loss_rate")
     metric = "consecutive_frame_loss_rate"
     fps = view.fps
     if fps is None or fps <= 0:
         return _undetermined(
             th.clause, metric, th.describe(), th.binding,
-            "帧间隔 > frame_loss_factor × 采样周期 的间隔占比。",
-            "缺失输入：meta/info.json 未声明 fps，无法识别丢帧。",
+            "按丢失帧数计（估算）：对帧间隔 > frame_loss_factor × 采样周期 的 "
+            "gap，丢失帧数 = round(间隔/采样周期) − 1；连续丢帧率 = 估算丢失"
+            "帧数 / 应有总帧数（现有帧数 + 估算丢失帧数）。",
+            "缺失输入：meta/info.json 未声明 fps，无法确定采样周期，"
+            "也就无从识别丢帧。",
         )
+    n_existing = int(sum(ts.size for ts in view.timestamps_by_episode().values()))
     dt = _episode_diffs(view)
     if dt.size == 0:
         return _undetermined(
             th.clause, metric, th.describe(), th.binding,
-            "帧间隔 > frame_loss_factor × 采样周期 的间隔占比。",
-            "缺失输入：没有可用的帧间隔。",
+            "按丢失帧数计（估算）：对帧间隔 > frame_loss_factor × 采样周期 的 "
+            "gap，丢失帧数 = round(间隔/采样周期) − 1；连续丢帧率 = 估算丢失"
+            "帧数 / 应有总帧数（现有帧数 + 估算丢失帧数）。",
+            "缺失输入：没有可用的帧间隔（所有 episode 均为单帧或无帧），"
+            "无从识别丢帧。",
         )
     period = 1.0 / fps
     cutoff = profile.frame_loss_factor * period
-    lost = int(np.sum(dt > cutoff))
-    rate = lost / dt.size
+    over = dt > cutoff
+    gap_count = int(np.sum(over))
+    # round(dt/period) − 1：半数取偶（np.round），估算值，时间戳有抖动时非精确
+    lost = int(np.sum(np.round(dt[over] / period) - 1)) if gap_count else 0
+    denominator = n_existing + lost
+    rate = lost / denominator if denominator > 0 else None
     method = (
-        f"全量计算：帧间隔 > {profile.frame_loss_factor} × 采样周期"
-        f"（{cutoff:.6f} s）计为丢帧；丢帧率 = 丢帧间隔数 / 全部帧间隔数。"
-        f"注：标准未规定丢帧识别系数，{profile.frame_loss_factor} 为可由 profile "
-        f"覆盖的工程口径。"
+        f"全量计算：按丢失帧数计（估算值）。对每个 episode 内相邻时间戳间隔 "
+        f"dt > frame_loss_factor × 采样周期（{profile.frame_loss_factor} × "
+        f"{period:.9f} s = {cutoff:.6f} s）的 gap，连续丢失帧数 = "
+        f"round(dt / 采样周期) − 1（np.round，时间戳有抖动时为估算）；"
+        f"连续丢帧率 = 估算丢失帧数 / 应有总帧数（现有帧数 {n_existing} + "
+        f"估算丢失帧数 {lost} = {denominator}）。"
+        f"注：标准只给 1% 限值，未规定计数口径与丢帧识别系数；计数口径由"
+        f"用户裁决（2026-12-16），frame_loss_factor 为可由 profile 覆盖的"
+        f"工程口径。"
     )
-    details = {"lost_intervals": lost, "total_intervals": int(dt.size),
+    details = {"gap_count": gap_count,
+               "lost_frames_estimated": lost,
+               "total_frames_existing": n_existing,
+               "denominator_frames": denominator,
                "cutoff_seconds": cutoff,
                "frame_loss_factor": profile.frame_loss_factor,
                "max_interval_seconds": float(np.max(dt))}
+    if rate is None:
+        return _undetermined(th.clause, metric, th.describe(), th.binding, method,
+                             "缺失输入：应有总帧数为 0，无法计算丢帧率。",
+                             details, None)
     ok = compare(rate, th.value, th.comparator)
     if ok is None:
         return _undetermined(th.clause, metric, th.describe(), th.binding, method,
                              "缺失输入：无法计算丢帧率。", details, rate)
     if ok:
         return _ok(th.clause, metric, rate, th.describe(), th.binding, method,
-                   f"连续丢帧率 {_fmt_rate(rate)}（{lost}/{dt.size}），满足 {th.describe()}。",
+                   f"连续丢帧率 {_fmt_rate(rate)}（估算丢失 {lost} 帧 / "
+                   f"应有 {denominator} 帧），满足 {th.describe()}。",
                    details)
     return _fail(th.clause, metric, rate, th.describe(), th.binding, method,
-                 f"连续丢帧率 {_fmt_rate(rate)}（{lost}/{dt.size}），不满足 {th.describe()}。",
+                 f"连续丢帧率 {_fmt_rate(rate)}（估算丢失 {lost} 帧 / "
+                 f"应有 {denominator} 帧），不满足 {th.describe()}。",
                  details)
 
 

@@ -350,7 +350,9 @@ def render_conformance_markdown(result: ConformanceResult,
     add("")
     add(f"- profile 来源：{prof.get('source') or '内置默认（标准原文）'}")
     add(f"- 丢帧识别系数 frame_loss_factor：{prof.get('frame_loss_factor')}"
-        f"（**工程口径**，标准只给了 1% 限值、未规定识别系数，可由 profile 覆盖）")
+        f"（**工程口径**，标准只给了 1% 限值、未规定识别系数，可由 profile 覆盖）；"
+        "连续丢帧率按**丢失帧数**计（估算值：round(间隔/采样周期) − 1），"
+        "分母为应有总帧数（现有帧数 + 估算丢失帧数），标准未定义计数口径")
     add("- 委托方声明值：可行解空间最大距离"
         f"（{'已声明' if _declared_ws(prof, result) else '未声明'}，"
         "未声明时 6.2.3.4 a 判 UNDETERMINED，不得由实测值反推）")
