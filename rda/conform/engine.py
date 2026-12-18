@@ -271,6 +271,27 @@ class DatasetView:
         """Per-column ``(null_count, total_rows)`` over the whole dataset.
 
         这是 6.2.2.1 a/b 缺失率的分子分母来源：全量、不抽样。
+
+        Arrow 顶层列与 Parquet 叶子列不是一一对应的：一个 ``list<struct>`` /
+        ``fixed_size_list`` 顶层列在 Parquet 里展开成多个叶子列，物理索引
+        从第一个嵌套列起整体错位。绝不能用顶层索引 ``i`` 去取
+        ``md.row_group(r).column(i)`` 的统计——那会读到别的叶子列，还会把
+        元素级 null 当成行级 null，产出 >100% 的数学不可能缺失率。
+
+        做法（见 contract.md §7）：
+        * 每个 parquet 文件用 ``path_in_schema`` 建
+          ``{叶子路径: 叶子物理索引}``（叶子结构在同一文件各 row group 一致，
+          故只从 row_group(0) 建）。
+        * 顶层名精确命中映射（标量列，``path_in_schema == name``）→ 走
+          statistics 快路径，跨所有 row group 累加 ``null_count``；statistics
+          不可用则回退按名物化。
+        * 顶层名未命中（嵌套列，其叶子 path 均带 ``.list.`` 等后缀）→ 按名
+          物化，取 ``column(name).null_count``，这是顶层行级语义（顶层元素为
+          null 计 1，与内部元素数无关）。
+        * 不用 ``path.split('.')[0]`` 之类前缀切分：``observation.state``
+          这类顶层名本身带点号，切分后会得到 ``observation``，把核心字段误判
+          成缺列并按 100% 缺失计入 6.2.2.1 a。
+        * 分母 ``total_rows`` 仍是 ``md.num_rows`` 累加，口径不变。
         """
         if self._null_counts is not None:
             return self._null_counts
@@ -283,16 +304,27 @@ class DatasetView:
                 continue
             md = pf.metadata
             names = list(pf.schema_arrow.names)
-            for i, name in enumerate(names):
-                null_count: Optional[int] = 0
-                for r in range(md.num_row_groups):
-                    st = md.row_group(r).column(i).statistics
-                    if st is None or st.null_count is None:
-                        null_count = None
-                        break
-                    null_count += int(st.null_count)
+            # {叶子 path_in_schema: 叶子物理索引}；只用 row_group(0) 建映射。
+            leaf_idx: Dict[str, int] = {}
+            if md.num_row_groups > 0:
+                rg0 = md.row_group(0)
+                for c in range(rg0.num_columns):
+                    leaf_idx[rg0.column(c).path_in_schema] = c
+            for name in names:
+                null_count: Optional[int] = None
+                idx = leaf_idx.get(name)
+                if idx is not None:
+                    # 标量列：顶层名精确命中叶子 path → statistics 快路径。
+                    null_count = 0
+                    for r in range(md.num_row_groups):
+                        st = md.row_group(r).column(idx).statistics
+                        if st is None or st.null_count is None:
+                            null_count = None
+                            break
+                        null_count += int(st.null_count)
                 if null_count is None:
-                    # statistics 不可用 → 物化这一列来数
+                    # 嵌套列（顶层名未命中叶子 path）或 statistics 不可用：
+                    # 回退按名物化，取顶层行级 null_count。
                     tbl = pf.read(columns=[name])
                     null_count = int(tbl.column(name).null_count)
                 acc = totals.setdefault(name, [0, 0])
