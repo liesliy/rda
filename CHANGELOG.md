@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.13.2 - 2026-12-18
+
 ### Fixed
 - **`DatasetView.column_null_counts()` column misalignment on nested Parquet columns**. The method used the Arrow top-level column index (`enumerate(pf.schema_arrow.names)`) to read Parquet leaf-column statistics (`md.row_group(r).column(i).statistics`). For datasets containing `list<struct>` or `fixed_size_list` columns, one Arrow column expands into several Parquet leaf columns, so indices shifted from the first nested column onward and statistics were read from the wrong columns. This silently fed inflated missing rates into checks 6.2.2.1 a/b, producing mathematically impossible values above 100% (e.g. 215.369% reported on the FineART dataset), and attributed other columns' null counts to `episode_index` (reported 1,619,793, actually 0). It now builds an exact `{path_in_schema: leaf_idx}` map: scalar columns whose top-level name matches a leaf path keep the statistics fast path (accumulating across row groups, falling back to materialization when `null_count` is unavailable), while nested columns are materialized with `pf.read(columns=[name])` and take the row-level `null_count` of the top-level column. Dotted top-level names such as `observation.state` are matched exactly instead of being split on '.'. The `total_rows` denominator is unchanged; conformance aggregation logic is untouched. Added regression tests covering `list<struct>`, `fixed_size_list`, dotted top-level names and multiple row groups.
 
