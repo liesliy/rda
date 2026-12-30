@@ -1,3 +1,3 @@
 """Robot Data Audit (RDA) - Quality auditing tool for robot datasets."""
 
-__version__ = "0.13.2"
+__version__ = "0.13.3"
