@@ -125,6 +125,7 @@ DIAGNOSTIC_METRICS: List[str] = [
     "video_stream_span_consistency",    # Cross-camera span consistency (v0.9: split from video_stream_sync)
     "video_stream_temporal_offset",     # Frame-level pairwise temporal offset (v0.9: split from video_stream_sync)
     "video_stream_temporal_drift",      # Clock drift rate between cameras (v0.9: split from video_stream_sync)
+    "channel_freeze",           # Relative single-channel freeze (non-veto OBSERVATION)
 ]
 
 # Backward compatibility alias — deprecated, will be removed in v1.0

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.13.4 - 2026-12-30
+
+
+### Added
+- **`channel_freeze`: relative single-channel freeze observation (non-veto)**. A new diagnostic metric flags a state channel that stays flat for a sustained window while the other state channels keep moving. The whole-episode frozen check (`idle_ratio` effective motion ratio + `check_frozen_episode`) only sees aggregate motion, so one frozen joint or sensor channel next to healthy channels was invisible to it. A window is reported only when all of the following hold: every per-frame step of the channel is below the channel's own idle threshold, produced by the existing `select_idle_threshold` machinery with the same parameters as `idle_ratio` (no new fixed absolute threshold) and the values across the window stay within one threshold band (accumulated motion or step noise is not "flat"); at least one peer channel is active during a majority of the window's steps; the channel was itself active for at least `sustained_frames` steps elsewhere in the episode, so channels that never move (locked axes, fixed grippers, unused sensors, constant zero) and channels whose entire motion history is shorter than one sustained dwell are never reported; and the flat run lasts at least `sustained_frames` (default `consecutive_frames * 4` = 12, the same dwell the `joint_limit` soft observation requires). If `joint_limits` declares limits for the channel and the flat value sits inside the existing joint-limit near-boundary band, the run is recorded as a declared-limit hold instead of a freeze. The result is always `assessment.status="pass"` with `has_finding=False`; the finding is a `CHANNEL_FREEZE_RELATIVE` item (`evidence_level="OBSERVATION"`) in `details["soft_observations"]`, surfaced in the JSON top-level and per-episode `soft_observations` arrays and in the text `Observations (non-veto)` section. Within a single episode a dead sensor cannot be distinguished from a legitimate hold (for example a closed gripper), so the observation never changes the verdict. Missing state, non-finite state, fewer than two channels, or too few frames yield `NOT_AVAILABLE` with an explicit reason, never `EXCLUDE`. `channel_freeze` is registered in `DIAGNOSTIC_METRICS` and runs in every execution tier except `--video-only`; all parameters are configurable via `__init__` and echoed in `details` with their derivation sources. Report schema remains `1.5`.
+
 ## 0.13.3 - 2026-12-30
 
 

@@ -22,7 +22,7 @@ RDA 审计机器人操作数据集（LeRobot 格式），对每一集给出四�
 请换完整拷贝重跑，或用 `--continue-on-unverifiable` 显式记录这次豁免（报告会写
 `verifiability_override: true`）。文件存在但损坏仍判 EXCLUDE。
 
-**当前版本：v0.13.3** —— `pip install robot-data-audit`。
+**当前版本：v0.13.4** —— `pip install robot-data-audit`。
 
 ## ⭐ 支持 RDA
 
@@ -177,7 +177,12 @@ episode verdict），孤立或短时掠过不触发；`approach_threshold` /
 `sensor_sync` · `sampling_jitter` · `velocity_acceleration` ·
 `action_discontinuity`（基于 MAD 的突变检测）· `visual_quality` ⚡ ·
 `video_stream_span_consistency` · `video_stream_temporal_offset` ·
-`video_stream_temporal_drift`
+`video_stream_temporal_drift` · `channel_freeze`（单通道相对冻结：仅当某一
+state 通道连续 ≥ `sustained_frames`（默认 12）步读数平直、而同集其他通道
+在同一窗口内多数步仍在运动、且该通道在本集其他位置有过运动时，才产出
+`CHANNEL_FREEZE_RELATIVE` 非否决软观测，写入 JSON `soft_observations` 与文本
+`Observations (non-veto)`；整集从未运动的通道不报；单集内无法区分传感器失效
+与合法保持，因此永不改变 episode verdict）
 
 > ⚡ `visual_quality` 需要逐帧解码，**默认不运行**（Fast Audit）。
 > 需要时通过 `--video-quality` 或 `--full` 开启。

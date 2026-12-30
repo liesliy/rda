@@ -41,6 +41,7 @@ from rda.metrics.motion import (
     ActionDiscontinuityMetric,
     IdleRatioMetric,
 )
+from rda.metrics.channel_freeze import ChannelFreezeMetric
 from rda.metrics.distribution import DistributionMetric, CoverageMetric
 from rda.metrics.pii_scan import PIIScanMetric
 from rda.metrics.video_integrity import VideoFrameIntegrityMetric
@@ -86,11 +87,14 @@ LAYER2_TEMPORAL_MOTION: List[Type[MetricBase]] = [
     VideoStreamSpanConsistencyMetric,
     VideoStreamTemporalOffsetMetric,
     VideoStreamTemporalDriftMetric,
+    ChannelFreezeMetric,
 ]
 """Layer 2 — Temporal & Motion Anomaly: observational measurements.
 
 v0.9: Added three video stream diagnostics from the split of
 VideoStreamSyncMetric — span_consistency, temporal_offset, temporal_drift.
+channel_freeze (non-veto relative single-channel freeze observation) is a
+diagnostic measurement and lives here rather than in L1: it never vetoes.
 """
 
 LAYER3_DATASET_UTILITY: List[Type[MetricBase]] = [
@@ -201,6 +205,7 @@ __all__ = [
     "VideoStreamSpanConsistencyMetric",
     "VideoStreamTemporalOffsetMetric",
     "VideoStreamTemporalDriftMetric",
+    "ChannelFreezeMetric",
     # Metric classes — Layer 3 (Dataset Utility)
     "IdleRatioMetric",
     "DistributionMetric",

@@ -495,6 +495,8 @@ _EVIDENCE_LEVEL_BY_METRIC: Dict[str, str] = {
     "visual_quality": "RISK_SIGNAL",
     # v0.9: split from video_stream_sync into 3 diagnostic metrics
     "video_stream_span_consistency": "RISK_SIGNAL",
+    # Relative channel freeze is an observation-only metric: it never vetoes
+    "channel_freeze": "OBSERVATION",
     "video_stream_temporal_offset": "RISK_SIGNAL",
     "video_stream_temporal_drift": "RISK_SIGNAL",
     # Layer 3 — Dataset Profile (dataset-level, not per-episode verdict)
