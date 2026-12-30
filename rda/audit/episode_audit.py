@@ -271,6 +271,53 @@ class EpisodeAuditor:
                 old = metric_results[metric_name]
                 metric_results[metric_name] = old.with_reference_score(z, pct)
 
+        # Partial parquet tail truncation (AC-5/AC-6) is a
+        # real L1 integrity fault (declared frames > recovered frames), not
+        # an "unsupported schema dialect" or "no auditable content". Inject
+        # the guard only when a genuine prefix was recovered and audited;
+        # total truncation (0 frames) is left to the zero-frame guard so
+        # audit_effective=False / exit 3 still fires.
+        trunc = (episode.meta or {}).get("loader_truncation")
+        if (
+            isinstance(trunc, dict)
+            and episode.num_frames > 0
+            and has_auditable_content(episode, self.execution_tier)
+            and int(trunc.get("recovered_frames", episode.num_frames)) > 0
+        ):
+            reason_code = trunc.get("reason_code", "PARQUET_TAIL_TRUNCATION")
+            declared = int(trunc.get("declared_frames", episode.num_frames))
+            recovered = int(trunc.get("recovered_frames", episode.num_frames))
+            lost = max(0, declared - recovered)
+            trunc_msg = (
+                f"{reason_code}: tail-truncated parquet "
+                f"({trunc.get('source_file', 'data file')}) — declared "
+                f"{declared} frame(s), recovered {recovered}, lost {lost} "
+                f"frame(s); footer damaged="
+                f"{bool(trunc.get('footer_damaged', True))}. "
+                "The intact prefix was audited; this is real frame loss "
+                "at the file tail."
+            )
+            metric_results["_loader_truncation_guard"] = MetricResult(
+                name="_loader_truncation_guard",
+                availability=MetricAvailability.AVAILABLE,
+                measurement={
+                    "declared_frames": declared,
+                    "recovered_frames": recovered,
+                    "lost_frames": lost,
+                    "recovered_row_groups": int(trunc.get("recovered_row_groups", 0)),
+                    "declared_row_groups": int(trunc.get("declared_row_groups", 0) or 0),
+                },
+                assessment={
+                    "status": "exclude",
+                    "severity": "high",
+                    "reason_code": reason_code,
+                    "reason": trunc_msg,
+                },
+                details=dict(trunc),
+                message=trunc_msg,
+                has_finding=True,
+            )
+
         # v0.9: Rule-based verdict — only CRITICAL metrics affect verdict.
         # Diagnostic metrics produce findings but don't change the verdict.
         # v0.9.22: critical list is overridable (--pii-strict promotes
@@ -413,7 +460,10 @@ class EpisodeAuditor:
                     "severity": "high",
                     "reason": "Episode has 0 frames — meta/data mapping mismatch or missing data file. Cannot evaluate quality.",
                 },
-                details={"guard": "zero_frame_exclusion"},
+                details={
+                    "guard": "zero_frame_exclusion",
+                    "loader_truncation": dict(trunc) if isinstance(trunc, dict) else None,
+                },
                 message="EXCLUDE: 0 frames read — data may be missing or misaligned.",
                 has_finding=True,
             )

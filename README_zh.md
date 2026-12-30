@@ -107,6 +107,16 @@ measurement/finding，以及数据集级 `acceptance_summary`（P10/P50/P90 基�
 `4` 是**未完成**而不是失败：换完整拷贝重跑，或加 `--continue-on-unverifiable`
 让它放行并保留 `verifiability_override: true` 痕迹。
 
+**尾部截断的 Parquet 文件**：当 LeRobot 数据文件尾部截断损坏 Parquet footer 时，
+加载器会从真实文件字节解析 Thrift Compact footer 前缀，逐次减少 RowGroup 重建
+合法 footer，尽可能读出完好的真实数据页（不合成帧值）。只要读出了完好部分，
+JSON 顶层 `loader_findings`、逐集 `_loader_truncation_guard`、文本
+`Loader Integrity Warnings` 与 CLI stderr 会给出指向真实截断/帧丢失的
+`PARQUET_TAIL_TRUNCATION`（`HARD_FAIL` / `EXCLUDE`）告警，而不是泛化的
+"不支持方言"或"无可审计内容"；此时 `audit_effective=True`，CLI 按存在 EXCLUDE
+返回 `2`。若完全读不出可审计内容，安全底线不变：`audit_effective=False`、
+CLI 返回 `3`，绝不显示 PASS。
+
 ### 执行层级
 
 视觉质量分析（`visual_quality`）需要逐帧解码，耗时显著高于其他指标。v0.9.4 引入
@@ -150,8 +160,15 @@ for name, metric in result.metrics.items():
 
 **L1 — 完整性门禁（硬检查，可判 EXCLUDE）**
 `missing_dropout` · `invalid_values`（NaN/Inf）· `schema_consistency` ·
-`temporal_validity` · `joint_limit`（三级 PASS/REVIEW/EXCLUDE，参数
-`approach_threshold` / `consecutive_frames` / `jump_multiplier` 可配）·
+`temporal_validity` · `joint_limit`（硬/软分离：确认越界 / 连续贴边卡边界 /
+超跳变三类硬缺陷为 `EXCLUDE` 并带独立 `JOINT_LIMIT_HARD_*` reason code；
+靠近边界但无硬缺陷时，仅在持续或重复受阻下产出非否决观测
+`JOINT_LIMIT_SOFT_APPROACH`（`OBSERVATION`、`has_finding=False`、不改变
+episode verdict），孤立或短时掠过不触发；`approach_threshold` /
+`consecutive_frames` / `jump_multiplier` / `sustained_frames` /
+`repeat_runs` / `min_run_frames` / `boundary_band_fraction` 均可配并在
+`details` 回显实际值与来源；观测写入 JSON `soft_observations` 与文本
+`Observations (non-veto)`）·
 `numeric_sanity`（基础数值范围兜底检查：在 `invalid_values` 与 `joint_limit` 之间补充一层不依赖额外配置的粗略筛查，检测角度/力/力矩/速度等数值是否超出宽松物理上限，仅产生 WARNING 不影响判定）·
 `video_frame_integrity` · `video_freeze` · `video_timestamp_alignment` ·
 `video_stream_presence`

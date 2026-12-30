@@ -83,6 +83,7 @@ CRITICAL_METRICS: List[str] = [
     "video_timestamp_alignment",# Video/parquet timeline span divergence
     "video_stream_presence",    # Multi-camera presence check (v0.9: split from video_stream_sync)
     "video_frame_integrity",    # MP4 frame count vs parquet mismatch (NEW in v0.9)
+    "_loader_truncation_guard", # Synthetic L1 guard: partial parquet tail truncation / frame loss
 ]
 
 

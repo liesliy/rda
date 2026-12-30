@@ -246,10 +246,15 @@ NON_VIDEO_SCENARIOS: List[GoldenScenario] = [
     ),
     GoldenScenario(
         id="joint_limit_approaching",
-        description="D-14 REVIEW: joint values approach limit boundary (within 2%) but do not exceed.",
+        description=(
+            "Smooth short near-boundary excursion (within 2% "
+            "of the limit for ~5 frames, no violation, no sustained/repeated "
+            "obstruction). Under the tightened non-veto soft criterion this "
+            "is PASS with no joint_limit finding; hard defects remain EXCLUDE."
+        ),
         builder=_sc_joint_limit_approaching,
-        expected_verdict="review",
-        must_trigger=("joint_limit",),
+        expected_verdict="pass",
+        must_trigger=(),
     ),
     GoldenScenario(
         id="missing_frames_dropout",

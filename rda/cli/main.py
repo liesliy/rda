@@ -441,6 +441,26 @@ def audit(
             err=True,
         )
 
+    # --- Surface real loader truncation faults (AC-6) ----------------------
+    loader_findings = report_dict.get("loader_findings") or []
+    if loader_findings:
+        partial = sum(
+            1 for f in loader_findings
+            if (f.get("measurement") or {}).get("recovered_frames", 0) > 0
+        )
+        detail = (
+            "Recovered prefix was audited; "
+            if partial else "No recoverable frames; "
+        )
+        click.echo(
+            f"Warning: {len(loader_findings)} episode(s) with tail-truncated "
+            "parquet data (PARQUET_TAIL_TRUNCATION / real frame loss). "
+            + detail
+            + "see 'loader_findings' in the JSON report for "
+            "declared/recovered/lost frame counts.",
+            err=True,
+        )
+
     # --- Save JSON report ---------------------------------------------------
     if output is None:
         if blind:

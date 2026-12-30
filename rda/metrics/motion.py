@@ -231,63 +231,123 @@ def _robust_zscore(values: np.ndarray) -> Tuple[np.ndarray, float, str]:
 # ---------------------------------------------------------------------------
 
 class JointLimitMetric(MetricBase):
-    """Three-level joint-limit check (D-14).
+    """Hard/soft separated joint-limit check (D-14).
 
     Classification
     --------------
-    PASS    – all frames inside limits; inter-frame jumps normal.
-    REVIEW  – any frame within ``approach_threshold`` (±2 %) of a limit
-              boundary, OR >= ``consecutive_frames`` consecutive frames
-              glued to a boundary.
-    EXCLUDE – any frame actually exceeds a limit, OR inter-frame jump
-              exceeds ``jump_multiplier`` x theoretical max increment.
+    EXCLUDE (hard defect, ``has_finding=True``):
+        any frame exceeds a declared limit (``margin_ratio < 0``), OR
+        ``>= consecutive_frames`` consecutive frames glued to a boundary
+        with no round-trip departure, OR an inter-frame jump exceeding
+        ``jump_multiplier`` x theoretical max increment.
+        Hard reasons carry ``JOINT_LIMIT_HARD_*`` codes and a dedicated
+        ``Joint limit HARD FAIL:`` message template.
+    PASS with soft observation (``has_finding=False``, non-veto):
+        near-boundary frames (0 <= ``margin_ratio`` < ``approach_threshold``)
+        that show *sustained* or *repeated* obstruction. Emitted as an
+        ``OBSERVATION`` evidence item with ``JOINT_LIMIT_SOFT_APPROACH``
+        and a dedicated ``Joint limit SOFT OBSERVATION (non-veto):``
+        message template. It never escalates the episode verdict.
+    PASS (clean):
+        no hard defect and no sustained/repeated near-boundary obstruction.
+
+    Soft trigger rationale (design-sourced, not benchmark-tuned)
+    -----------------------------------------------------------
+    RDA design principle (FAQ Q7: pure observational signals default to
+    pass and never veto; prefer missing a mild anomaly over false-positive
+    noise; INV-007 / INV-008) requires that a momentary graze of the
+    existing D-14 ``approach_threshold`` band must not be reported as an
+    alarm. A soft observation is raised only when *one* of:
+
+    * sustained dwell: longest contiguous approach run >=
+      ``sustained_frames`` (derived from ``consecutive_frames * 4`` — a
+      soft self-reported signal must dwell markedly longer than a hard
+      boundary-stuck defect);
+    * repeated obstruction: >= ``repeat_runs`` distinct approach runs
+      (each separated by a return to the interior and each >=
+      ``min_run_frames`` frames, so isolated single frames never count),
+      with ``repeat_runs`` derived from ``consecutive_frames`` and
+      ``min_run_frames = 2`` (minimal non-isolated run definition).
+
+    Every threshold and derived value is configurable via ``__init__`` and
+    echoed in ``MetricResult.details`` with its source (INV-005/008).
 
     Configurable parameters
     -----------------------
     approach_threshold : float = 0.02
-        Fraction of full range considered "approaching".
+        Fraction of full range considered "approaching" (existing D-14).
     consecutive_frames : int = 3
-        Minimum consecutive frames at boundary for REVIEW.
+        Minimum consecutive frames at boundary for a hard stuck defect.
     jump_multiplier : float = 2.0
         Jump / theoretical-max-increment ratio above which -> EXCLUDE.
+    sustained_frames : int | None = None
+        Contiguous approach-run length triggering soft observation.
+        Defaults to ``consecutive_frames * 4``.
+    repeat_runs : int | None = None
+        Number of distinct qualifying approach runs triggering soft
+        observation. Defaults to ``consecutive_frames``.
+    min_run_frames : int = 2
+        Minimum length for an approach run to count as "repeated"
+        (excludes isolated single frames).
+    boundary_band_fraction : float = 0.05
+        Fraction of ``approach_threshold`` defining the near-boundary
+        "stuck" band, replacing the old hard-coded 0.001 ratio.
     """
 
     name = "joint_limit"
-    description = "Three-level joint-limit check: PASS / REVIEW / EXCLUDE."
+    description = "Hard/soft separated joint-limit check: hard EXCLUDE vs. non-veto OBSERVATION."
+
+    SOFT_REASON_CODE = "JOINT_LIMIT_SOFT_APPROACH"
+    HARD_VIOLATION_CODE = "JOINT_LIMIT_HARD_VIOLATION"
+    HARD_STUCK_CODE = "JOINT_LIMIT_HARD_BOUNDARY_STUCK"
+    HARD_JUMP_CODE = "JOINT_LIMIT_HARD_JUMP"
 
     def __init__(
         self,
         approach_threshold: float = 0.02,
         consecutive_frames: int = 3,
         jump_multiplier: float = 2.0,
+        sustained_frames: int | None = None,
+        repeat_runs: int | None = None,
+        min_run_frames: int = 2,
+        boundary_band_fraction: float = 0.05,
     ) -> None:
         self.approach_threshold = approach_threshold
         self.consecutive_frames = consecutive_frames
         self.jump_multiplier = jump_multiplier
+        self.boundary_band_fraction = boundary_band_fraction
+        self.sustained_frames = (
+            int(consecutive_frames * 4) if sustained_frames is None else int(sustained_frames)
+        )
+        self.repeat_runs = (
+            int(consecutive_frames) if repeat_runs is None else int(repeat_runs)
+        )
+        self.min_run_frames = int(min_run_frames)
 
     # ----- helpers --------------------------------------------------------
 
     @staticmethod
     def _max_consecutive_run(mask: np.ndarray) -> int:
         """Return length of the longest True-run in a boolean array."""
+        runs = JointLimitMetric._contiguous_run_lengths(mask)
+        return max(runs) if runs else 0
+
+    @staticmethod
+    def _contiguous_run_lengths(mask: np.ndarray) -> List[int]:
+        """Return the length of every maximal contiguous True-run."""
         if mask.size == 0:
-            return 0
+            return []
         changes = np.diff(mask.astype(np.int8))
         starts = np.where(changes == 1)[0] + 1
         ends = np.where(changes == -1)[0] + 1
-        # Handle edge: starts with True
         if mask[0]:
             starts = np.concatenate([[0], starts])
-        # Handle edge: ends with True
         if mask[-1]:
             ends = np.concatenate([ends, [len(mask)]])
-        if len(starts) == 0 or len(ends) == 0:
-            return 0
         n = min(len(starts), len(ends))
         if n == 0:
-            return 0
-        runs = ends[:n] - starts[:n]
-        return int(runs.max()) if runs.size else 0
+            return [int(mask.size)] if bool(np.all(mask)) else []
+        return [int(e - s) for s, e in zip(starts[:n], ends[:n])]
 
     # ----- normalization --------------------------------------------------
 
@@ -319,14 +379,45 @@ class JointLimitMetric(MetricBase):
     # ----- main compute ---------------------------------------------------
 
     def compute(self, episode: EpisodeData) -> MetricResult:
+        boundary_epsilon = self.approach_threshold * self.boundary_band_fraction
         details: Dict[str, Any] = {
             "violations": 0,
             "approaching": 0,
             "by_joint": {},
             "joints_checked": 0,
             "approach_threshold_used": self.approach_threshold,
+            "approach_threshold_source": "init_or_default_D14",
             "consecutive_frames_used": self.consecutive_frames,
+            "consecutive_frames_source": "init_or_default_D14",
             "jump_multiplier_used": self.jump_multiplier,
+            "jump_multiplier_source": "init_or_default_D14",
+            "sustained_frames_used": self.sustained_frames,
+            "sustained_frames_source": (
+                "init_arg" if self.sustained_frames != self.consecutive_frames * 4
+                else "derived_from_consecutive_frames*4"
+            ),
+            "repeat_runs_used": self.repeat_runs,
+            "repeat_runs_source": (
+                "init_arg" if self.repeat_runs != self.consecutive_frames
+                else "derived_from_consecutive_frames"
+            ),
+            "min_run_frames_used": self.min_run_frames,
+            "min_run_frames_source": "init_or_default_non_isolated_run",
+            "boundary_band_fraction_used": self.boundary_band_fraction,
+            "boundary_band_fraction_source": "init_or_default_fraction_of_approach_threshold",
+            "boundary_epsilon_ratio_used": round(boundary_epsilon, 8),
+            "boundary_epsilon_ratio_source": "approach_threshold*boundary_band_fraction",
+            "soft_trigger_criterion": (
+                "sustained_or_repeated_approach_runs"
+                "(max_run>=sustained_frames OR qualifying_runs>=repeat_runs)"
+            ),
+            "soft_reason_code": self.SOFT_REASON_CODE,
+            "hard_reason_codes": [
+                self.HARD_VIOLATION_CODE,
+                self.HARD_STUCK_CODE,
+                self.HARD_JUMP_CODE,
+            ],
+            "soft_observations": [],
             "min_margin_ratio": 1.0,
             "max_jump_ratio": 0.0,
         }
@@ -371,6 +462,8 @@ class JointLimitMetric(MetricBase):
         by_joint: Dict[str, Any] = {}
         global_min_margin = 1.0
         global_max_jump_ratio = 0.0
+        global_max_approach_run = 0
+        global_qualifying_approach_runs = 0
 
         # Build lookup: try "observation.state.{j}" or fallback to str(j)
         _limit_keys = list(limits.keys())
@@ -417,17 +510,21 @@ class JointLimitMetric(MetricBase):
             if frame_min_margin < global_min_margin:
                 global_min_margin = frame_min_margin
 
-            # --- violation: any frame beyond limit ---
+            # --- hard violation: any frame beyond limit ---
             violation_mask = margin_ratio < 0.0
             violation_count = int(violation_mask.sum())
 
-            # --- approaching: within threshold but not yet violated ---
+            # --- approach band: in-limit but within configured fraction ---
             approaching_mask = (margin_ratio >= 0.0) & (margin_ratio < self.approach_threshold)
             approaching_count = int(approaching_mask.sum())
+            approach_runs = self._contiguous_run_lengths(approaching_mask)
+            max_approach_run = max(approach_runs) if approach_runs else 0
+            qualifying_runs = sum(1 for r in approach_runs if r >= self.min_run_frames)
 
-            # --- consecutive at boundary (margin < 0.001 = 0.1% of range) ---
-            at_boundary = margin_ratio < 0.001
-            max_consec = self._max_consecutive_run(at_boundary)
+            # --- hard stuck: consecutive frames glued to boundary (no departure) ---
+            at_boundary = (margin_ratio >= 0.0) & (margin_ratio < boundary_epsilon)
+            boundary_runs = self._contiguous_run_lengths(at_boundary)
+            max_consec = max(boundary_runs) if boundary_runs else 0
 
             # --- inter-frame jump detection ---
             max_jump_ratio_j = 0.0
@@ -440,98 +537,159 @@ class JointLimitMetric(MetricBase):
                     fps = float(episode.meta.get("fps", 10.0))
                     dt = 1.0 / fps if fps > 0 else 0.1
                     max_theoretical_jump = v_limit * dt
+                    jump_scale_source = "velocity_limits_measured"
                 else:
                     # Fallback: assume max velocity = joint_range per second
                     fps = float(episode.meta.get("fps", 10.0))
                     dt = 1.0 / fps if fps > 0 else 0.1
                     max_theoretical_jump = joint_range * dt
+                    jump_scale_source = "assumed_joint_range_per_second"
+                if "jump_scale_source" not in details:
+                    details["jump_scale_source"] = jump_scale_source
                 if max_theoretical_jump > 0:
                     max_jump_ratio_j = max_jump / max_theoretical_jump
                 if max_jump_ratio_j > global_max_jump_ratio:
                     global_max_jump_ratio = max_jump_ratio_j
 
             # Per-joint record (only if noteworthy)
-            if violation_count > 0 or approaching_count > 0 or max_consec >= self.consecutive_frames:
+            if (violation_count > 0 or approaching_count > 0
+                    or max_consec >= self.consecutive_frames
+                    or max_approach_run >= self.sustained_frames
+                    or qualifying_runs >= self.repeat_runs):
                 by_joint[f"joint_{j}"] = {
                     "violations": violation_count,
                     "approaching": approaching_count,
+                    "approach_runs": approach_runs,
+                    "max_approach_run": max_approach_run,
+                    "qualifying_approach_runs": qualifying_runs,
                     "max_consecutive_at_boundary": max_consec,
+                    "boundary_round_trips": len(boundary_runs),
                     "max_jump_ratio": round(max_jump_ratio_j, 4),
                     "min_margin": round(frame_min_margin, 6),
                 }
 
             total_violations += violation_count
             total_approaching += approaching_count
+            global_max_approach_run = max(global_max_approach_run, max_approach_run)
+            global_qualifying_approach_runs = max(
+                global_qualifying_approach_runs, qualifying_runs
+            )
 
         details["violations"] = total_violations
         details["approaching"] = total_approaching
         details["by_joint"] = by_joint
         details["min_margin_ratio"] = round(global_min_margin, 6)
         details["max_jump_ratio"] = round(global_max_jump_ratio, 4)
+        details["max_approach_run"] = global_max_approach_run
+        details["qualifying_approach_runs"] = global_qualifying_approach_runs
+        details.setdefault("jump_scale_source", "not_evaluated_single_frame")
 
         measurement = {
-            "score_compat": 1.0 if (total_violations == 0 and total_approaching == 0) else 0.0,
+            "score_compat": 1.0 if total_violations == 0 else 0.0,
             "violations": total_violations,
             "approaching": total_approaching,
             "joints_checked": n_checked,
             "min_margin_ratio": round(global_min_margin, 6),
             "max_jump_ratio": round(global_max_jump_ratio, 4),
+            "max_approach_run": global_max_approach_run,
+            "qualifying_approach_runs": global_qualifying_approach_runs,
         }
 
-        # === EXCLUDE: actual violations or excessive jumps ===
-        if total_violations > 0 or global_max_jump_ratio > self.jump_multiplier:
-            parts: List[str] = []
-            if total_violations > 0:
-                parts.append(f"{total_violations} frame(s) exceeding joint limits")
-            if global_max_jump_ratio > self.jump_multiplier:
-                parts.append(
-                    f"max inter-frame jump {global_max_jump_ratio:.1f}x "
-                    f"theoretical max"
-                )
-            msg = "Joint limit check failed: " + "; ".join(parts) + "."
-            measurement["score_compat"] = 0.0
-            return MetricResult.make_exclude(
-                name=self.name,
-                reason="; ".join(parts),
-                message=msg,
-                details=details,
-            )
-
-        # === REVIEW: approaching boundary or consecutive at boundary ===
-        has_approaching = total_approaching > 0
+        # === HARD EXCLUDE: violations / boundary-stuck / excessive jump ===
+        hard_codes: List[str] = []
+        hard_parts: List[str] = []
+        if total_violations > 0:
+            hard_codes.append(self.HARD_VIOLATION_CODE)
+            hard_parts.append(f"{total_violations} frame(s) exceeding joint limits")
         has_consecutive = any(
             v.get("max_consecutive_at_boundary", 0) >= self.consecutive_frames
             for v in by_joint.values()
         )
-        if has_approaching or has_consecutive:
-            parts = []
-            if has_approaching:
-                parts.append(
-                    f"{total_approaching} frame(s) within "
-                    f"{self.approach_threshold * 100:.0f}% of limit boundary"
+        if has_consecutive:
+            hard_codes.append(self.HARD_STUCK_CODE)
+            hard_parts.append(
+                f"{self.consecutive_frames}+ consecutive frames glued to "
+                f"boundary with no departure"
+            )
+        if global_max_jump_ratio > self.jump_multiplier:
+            hard_codes.append(self.HARD_JUMP_CODE)
+            hard_parts.append(
+                f"max inter-frame jump {global_max_jump_ratio:.1f}x "
+                f"theoretical max (jump_multiplier={self.jump_multiplier})"
+            )
+        if hard_codes:
+            hard_reason_code = ";".join(hard_codes)
+            hard_msg = (
+                "Joint limit HARD FAIL: " + "; ".join(hard_parts) + "."
+            )
+            measurement["score_compat"] = 0.0
+            details["hard_reason_code"] = hard_reason_code
+            result = MetricResult.make_exclude(
+                name=self.name,
+                reason=hard_msg,
+                message=hard_msg,
+                details=details,
+            )
+            result.assessment["reason_code"] = hard_reason_code
+            result.assessment["evidence_level"] = "HARD_FAIL"
+            return result
+
+        details["hard_reason_code"] = None
+
+        # === SOFT OBSERVATION (non-veto): sustained or repeated approach ===
+        sustained_hit = global_max_approach_run >= self.sustained_frames
+        repeated_hit = global_qualifying_approach_runs >= self.repeat_runs
+        if sustained_hit or repeated_hit:
+            hit_criteria = []
+            if sustained_hit:
+                hit_criteria.append(
+                    f"sustained approach run {global_max_approach_run} >= "
+                    f"{self.sustained_frames} frames"
                 )
-            if has_consecutive:
-                parts.append(
-                    f"{self.consecutive_frames}+ consecutive frames "
-                    f"at boundary"
+            if repeated_hit:
+                hit_criteria.append(
+                    f"{global_qualifying_approach_runs} >= {self.repeat_runs} "
+                    f"qualifying approach runs (>= {self.min_run_frames} frames each)"
                 )
-            msg = "Joint limit check: " + "; ".join(parts) + "."
-            measurement["score_compat"] = 0.5
-            return MetricResult.make_review(
+            soft_msg = (
+                "Joint limit SOFT OBSERVATION (non-veto): "
+                + "; ".join(hit_criteria)
+                + " within "
+                + f"{self.approach_threshold * 100:.1f}% of limit boundary; "
+                "no hard violation detected."
+            )
+            observation = {
+                "code": self.SOFT_REASON_CODE,
+                "evidence_level": "OBSERVATION",
+                "severity": "observation",
+                "message": soft_msg,
+                "criterion": details["soft_trigger_criterion"],
+                "actual": {
+                    "max_approach_run": global_max_approach_run,
+                    "qualifying_approach_runs": global_qualifying_approach_runs,
+                    "sustained_frames_used": self.sustained_frames,
+                    "repeat_runs_used": self.repeat_runs,
+                    "min_run_frames_used": self.min_run_frames,
+                    "approach_threshold_used": self.approach_threshold,
+                },
+            }
+            details["soft_observations"] = [observation]
+            measurement["soft_approach"] = 1
+            result = MetricResult.make_pass(
                 name=self.name,
                 measurement=measurement,
-                reason="; ".join(parts),
-                message=msg,
+                message=soft_msg,
                 details=details,
-                severity="medium",
             )
+            result.assessment["soft_observation_code"] = self.SOFT_REASON_CODE
+            return result
 
-        # === PASS: all clear ===
+        # === PASS: clean ===
         msg = (
-            f"No joint-limit violations or boundary approaches "
-            f"across {n_checked} joint(s)."
+            f"No joint-limit violations or sustained/repeated boundary "
+            f"approaches across {n_checked} joint(s)."
         )
-        measurement["score_compat"] = 1.0
+        measurement["soft_approach"] = 0
         return MetricResult.make_pass(
             name=self.name,
             measurement=measurement,

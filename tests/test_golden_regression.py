@@ -18,8 +18,10 @@ v0.9 architecture guarantees asserted here
 1. **Only L1 CRITICAL metrics can flip the verdict.** Diagnostic metrics
    (idle_ratio, action_discontinuity, sampling_jitter, ...) produce findings
    but leave the verdict at PASS unless a critical metric also fails.
-2. **Critical hard failures -> EXCLUDE**; three-level classification
-   (D-14: joint_limit can be PASS / REVIEW / EXCLUDE depending on severity).
+2. **Critical hard failures -> EXCLUDE**; D-14 joint_limit is now split
+   into hard defects (EXCLUDE, ``JOINT_LIMIT_HARD_*``) and non-veto soft
+   observations (``JOINT_LIMIT_SOFT_APPROACH``, ``OBSERVATION``, verdict
+   stays PASS). A brief smooth near-boundary graze no longer fires.
 3. **Every metric reports an availability**; a video metric on an episode
    without video must be N/A, not a silent pass.
 4. **Dataset summary** aggregates diagnostic measurements across episodes.
@@ -170,28 +172,34 @@ def test_exclude_scenarios_driven_by_hard_critical(catalog):
 
 
 def test_joint_limit_three_level_classification(catalog):
-    """D-14: joint_limit uses three-level classification.
+    """D-14: hard defect vs non-veto soft observation.
 
-    - Actual violation (value > limit) -> EXCLUDE
-    - Approaching boundary (within 2%) -> REVIEW
+    - Actual violation (value > limit) -> EXCLUDE with JOINT_LIMIT_HARD_*
+    - Short smooth near-boundary graze -> PASS, no joint_limit finding
+      (tightened sustained/repeated criterion; REVIEW enum preserved for
+      other conditional critical findings, e.g. uncertain limit_source).
     """
     _, results = catalog
 
-    # EXCLUDE: actual violation
+    # EXCLUDE: actual violation (pinned unchanged)
     if "joint_limit_violation" in results:
         res = results["joint_limit_violation"]
         assert res.verdict == AuditVerdict.EXCLUDE, (
             f"joint_limit_violation should be EXCLUDE, got {res.verdict}"
         )
         assert "joint_limit" in _fired(res)
+        assert res.metrics["joint_limit"].assessment.get("status") == "exclude"
+        assert str(res.metrics["joint_limit"].assessment.get("reason_code", "")).startswith(
+            "JOINT_LIMIT_HARD_"
+        )
 
-    # REVIEW: approaching boundary
+    # PASS: short grazing of the approach band, no sustained/repeated block
     if "joint_limit_approaching" in results:
         res = results["joint_limit_approaching"]
-        assert res.verdict == AuditVerdict.REVIEW, (
-            f"joint_limit_approaching should be REVIEW, got {res.verdict}"
+        assert res.verdict == AuditVerdict.PASS, (
+            f"joint_limit_approaching should be PASS, got {res.verdict}"
         )
-        assert "joint_limit" in _fired(res)
+        assert "joint_limit" not in _fired(res)
 
 
 # --- 4. Availability discipline ---------------------------------------------
@@ -279,16 +287,16 @@ def test_verdict_distribution_is_stable(catalog):
     for s in scenarios:
         dist[results[s.id].verdict] += 1
     if not _HAS_AV:
-        # clean + spikes + jitter = 3 PASS;
-        # joint_limit_approaching + frozen_arm (v0.9.17) = 2 REVIEW;
+        # clean + spikes + jitter + joint_limit_approaching = 4 PASS;
+        # frozen_arm (v0.9.17) = 1 REVIEW;
         # nan + missing + joint_limit_violation = 3 EXCLUDE.
-        assert dist == {AuditVerdict.PASS: 3, AuditVerdict.REVIEW: 2,
+        assert dist == {AuditVerdict.PASS: 4, AuditVerdict.REVIEW: 1,
                         AuditVerdict.EXCLUDE: 3,
                         AuditVerdict.UNVERIFIABLE: 0}, dist
     else:
         # +5 video scenarios: 1 pass, 3 hard exclude (freeze, drift, corrupt),
         # and 1 unverifiable (camera file absent, REQ-15).
-        assert dist == {AuditVerdict.PASS: 4, AuditVerdict.REVIEW: 2,
+        assert dist == {AuditVerdict.PASS: 5, AuditVerdict.REVIEW: 1,
                         AuditVerdict.EXCLUDE: 6,
                         AuditVerdict.UNVERIFIABLE: 1}, dist
 

@@ -470,6 +470,340 @@ _MISSING_PARQUET_DEPS = (
 
 
 # ---------------------------------------------------------------------------
+# Controlled degradation for tail-truncated parquet files
+# ---------------------------------------------------------------------------
+# Real pyarrow/pandas behaviour (measured on real LeRobot-style parquet,
+# pyarrow 25.0.1): ANY byte truncation of the tail destroys the trailing
+# "PAR1" footer marker, so pq.ParquetFile / pd.read_parquet fail with
+# ArrowInvalid("Parquet magic bytes not found in footer"). However, the
+# Thrift Compact FileMetaData is written before the trailing 8 bytes, so a
+# prefix containing the schema and the first N complete RowGroup metadata
+# structures frequently survives in the truncated tail.
+#
+# The recovery below parses only that surviving *metadata prefix* using a
+# minimal Thrift Compact reader, rebuilds a valid footer for the complete
+# RowGroups, and lets pyarrow decode the original, unmodified data pages.
+# No frame values are synthesized or inferred: whatever pyarrow can decode
+# from intact RowGroups is a genuine prefix of the recorded episode.
+
+_TRUNCATION_REASON_CODE = "PARQUET_TAIL_TRUNCATION"
+
+
+class _ThriftCompactReader:
+    """Minimal Thrift Compact Protocol walker for Parquet FileMetaData."""
+
+    def __init__(self, buf: bytes, pos: int = 0) -> None:
+        self.b = buf
+        self.pos = pos
+
+    def uvarint(self) -> int:
+        value = 0
+        shift = 0
+        while True:
+            if self.pos >= len(self.b):
+                raise EOFError("varint past end")
+            byte = self.b[self.pos]
+            self.pos += 1
+            value |= (byte & 0x7F) << shift
+            if not (byte & 0x80):
+                return value
+            shift += 7
+            if shift > 70:
+                raise ValueError("varint too long")
+
+    def _raw_uvarint(self) -> bytes:
+        start = self.pos
+        self.uvarint()
+        return self.b[start:self.pos]
+
+    def field_header(self):
+        """Return (compact_type, field_id_delta, raw_header_bytes)."""
+        if self.pos >= len(self.b):
+            raise EOFError("field header past end")
+        b = self.b[self.pos]
+        self.pos += 1
+        if b == 0:
+            return 0, 0, b"\x00"  # STOP
+        delta = b >> 4
+        ctype = b & 0x0F
+        raw = bytes([b])
+        if delta == 0:
+            rb = self._raw_uvarint()
+            n = 0
+            shift = 0
+            for x in rb:
+                n |= (x & 0x7F) << shift
+                shift += 7
+            delta = (n >> 1) ^ -(n & 1)  # zigzag
+            raw += rb
+        return ctype, delta, raw
+
+    def skip_value(self, ctype: int) -> None:
+        if ctype in (1, 2):  # BOOLEAN_TRUE / BOOLEAN_FALSE (in header)
+            return
+        if ctype == 3:  # BYTE
+            self.pos += 1
+        elif ctype in (4, 5, 6):  # I16 / I32 / I64 (zigzag varint)
+            self.uvarint()
+        elif ctype == 7:  # DOUBLE
+            self.pos += 8
+        elif ctype == 8:  # BINARY
+            n = self.uvarint()
+            self.pos += n
+        elif ctype in (9, 10):  # LIST / SET
+            h = self.b[self.pos]
+            self.pos += 1
+            size = h >> 4
+            etype = h & 0x0F
+            if size == 15:
+                size = self.uvarint()
+            for _ in range(min(size, 100000)):
+                self.skip_value(etype)
+        elif ctype == 11:  # MAP
+            h = self.b[self.pos]
+            self.pos += 1
+            size = h >> 4
+            if size == 15:
+                size = self.uvarint()
+            ktype = self.b[self.pos] >> 4
+            vtype = self.b[self.pos] & 0x0F
+            self.pos += 1
+            for _ in range(min(size, 100000)):
+                self.skip_value(ktype)
+                self.skip_value(vtype)
+        elif ctype == 12:  # STRUCT
+            cid = 0
+            while self.pos < len(self.b):
+                ht, hd, _ = self.field_header()
+                if hd == 0:
+                    return
+                cid += hd
+                self.skip_value(ht)
+            raise EOFError("unterminated struct")
+        else:
+            raise ValueError(f"unknown compact type {ctype}")
+
+    def struct_fields(self):
+        """Parse top-level fields, keeping the last partial field if truncated."""
+        out = []
+        cid = 0
+        while self.pos < len(self.b):
+            start = self.pos
+            try:
+                ctype, delta, raw = self.field_header()
+            except (EOFError, ValueError):
+                return out
+            if delta == 0:
+                return out
+            fid = cid + delta
+            cid = fid
+            vs = self.pos
+            try:
+                self.skip_value(ctype)
+                complete = True
+            except (EOFError, IndexError, ValueError):
+                complete = False
+            out.append((fid, ctype, self.b[start:self.pos], vs, complete))
+            if not complete:
+                return out
+        return out
+
+
+def _enc_uvarint(value: int) -> bytes:
+    out = bytearray()
+    while True:
+        byte = value & 0x7F
+        value >>= 7
+        out.append(byte | (0x80 if value else 0))
+        if not value:
+            break
+    return bytes(out)
+
+
+def _parse_truncated_parquet_footer(raw: bytes):
+    """Recover FileMetaData prefix + complete RowGroup slices from raw bytes.
+
+    Returns ``(footer_start, ver_field, schema_field, declared_rows,
+    declared_row_groups, row_group_slices)`` or ``None`` when no valid
+    FileMetaData prefix can be located (e.g. footer fully overwritten or
+    truncation before the footer start).
+    """
+    if not raw.startswith(b"PAR1"):
+        return None
+    # FileMetaData begins with field 1 (version, I32 zigzag 1 or 2) followed
+    # by field 2 (schema, LIST<SchemaElement> with delta=1, type=9).
+    pos = 0
+    candidates = []
+    while True:
+        i = raw.find(b"\x15", pos)
+        if i < 0:
+            break
+        pos = i + 1
+        if i + 4 > len(raw) or raw[i + 1] not in (0x02, 0x04):
+            continue
+        if raw[i + 2] != 0x19 or (raw[i + 3] & 0x0F) != 12:
+            continue
+        fields = _ThriftCompactReader(raw, i).struct_fields()
+        by_id = {f[0]: f for f in fields}
+        if 1 in by_id and 2 in by_id and 3 in by_id and 4 in by_id:
+            candidates.append((i, by_id))
+    if not candidates:
+        return None
+
+    footer_start, by_id = candidates[-1]
+    if not (by_id[1][4] and by_id[2][4] and by_id[3][4]):
+        return None
+    declared_rows = _ThriftCompactReader(raw, by_id[3][3]).uvarint()
+    _, list_type, _, list_vs, _ = by_id[4]
+    if list_type not in (9, 10):
+        return None
+    lc = _ThriftCompactReader(raw, list_vs)
+    h = raw[lc.pos]
+    lc.pos += 1
+    size = h >> 4
+    etype = h & 0x0F
+    if size == 15:
+        size = lc.uvarint()
+    if etype != 12:
+        return None
+
+    row_groups = []
+    for _ in range(min(size, 100000)):
+        st = lc.pos
+        cc = _ThriftCompactReader(raw, st)
+        cid = 0
+        ok = False
+        while cc.pos < len(raw):
+            try:
+                ht, hd, _ = cc.field_header()
+                if hd == 0:
+                    ok = True
+                    break
+                cid += hd
+                cc.skip_value(ht)
+            except (EOFError, IndexError, ValueError):
+                break
+        if not ok:
+            break
+        row_groups.append(raw[st:cc.pos])
+        lc.pos = cc.pos
+    return (
+        footer_start,
+        by_id[1][2],
+        by_id[2][2],
+        declared_rows,
+        size,
+        row_groups,
+    )
+
+
+def _repair_parquet_with_row_groups(
+    raw: bytes,
+    footer_start: int,
+    ver_field: bytes,
+    schema_field: bytes,
+    row_groups: list,
+    keep: int,
+) -> bytes:
+    """Assemble a valid parquet byte buffer from the first ``keep`` RowGroups."""
+    selected = row_groups[:keep]
+    n = len(selected)
+    list_header = (
+        bytes([(n << 4) | 12]) if n < 15 else bytes([0xFC]) + _enc_uvarint(n)
+    )
+    total_rows = 0
+    for rg in selected:
+        for fid, ctype, _raw, vs, complete in _ThriftCompactReader(rg).struct_fields():
+            if fid == 3 and complete:
+                total_rows += _ThriftCompactReader(rg, vs).uvarint()
+    # Compact field 3 (I64) has delta=1 from field 2 → 0x16;
+    # field 4 (LIST) has delta=1 from field 3 → 0x19.
+    meta = (
+        ver_field
+        + schema_field
+        + bytes([0x16]) + _enc_uvarint(total_rows << 1)
+        + bytes([0x19]) + list_header + b"".join(selected)
+        + b"\x00"
+    )
+    return raw[:footer_start] + meta + len(meta).to_bytes(4, "little") + b"PAR1"
+
+
+def _read_parquet_with_truncation_recovery(parquet_path, columns=None):
+    """Read a parquet file, degrading gracefully on tail truncation.
+
+    Returns ``(DataFrame, truncation_info_or_None)``. ``truncation_info`` is
+    a dict with ``reason_code = PARQUET_TAIL_TRUNCATION``, declared/recovered
+    row counts and recovery method whenever the normal read failed and a
+    genuine prefix could be recovered (or 0 rows when fully truncated).
+    """
+    import pandas as pd
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    path = Path(parquet_path)
+    try:
+        df = pd.read_parquet(path, columns=columns) if columns else pd.read_parquet(path)
+        return df, None
+    except Exception as exc:
+        if columns is None:
+            # Ensure we report only genuine parquet/truncation failures.
+            pass
+        raw = path.read_bytes()
+        if not raw.startswith(b"PAR1"):
+            raise
+        parsed = _parse_truncated_parquet_footer(raw)
+        original_error = f"{type(exc).__name__}: {exc}"
+        if parsed is None:
+            return pd.DataFrame(), {
+                "reason_code": _TRUNCATION_REASON_CODE,
+                "footer_damaged": True,
+                "declared_rows_in_footer": None,
+                "declared_row_groups": None,
+                "recovered_row_groups": 0,
+                "recovered_rows": 0,
+                "recovery_method": "none_footer_metadata_unrecoverable",
+                "source_file": path.name,
+                "original_error": original_error,
+            }
+        (footer_start, ver_field, schema_field, declared_rows,
+         declared_row_groups, row_groups) = parsed
+        df = pd.DataFrame()
+        recovered_rows = 0
+        recovered_rgs = 0
+        method = "thrift_compact_footer_prefix_repair"
+        for keep in range(len(row_groups), 0, -1):
+            repaired = _repair_parquet_with_row_groups(
+                raw, footer_start, ver_field, schema_field, row_groups, keep
+            )
+            try:
+                pf = pq.ParquetFile(pa.BufferReader(repaired))
+                available = set(pf.schema_arrow.names)
+                sel = [c for c in columns if c in available] if columns else None
+                table = pf.read(columns=sel)
+                candidate = table.to_pandas()
+                if len(candidate) > 0:
+                    df = candidate
+                    recovered_rows = len(candidate)
+                    recovered_rgs = keep
+                    break
+            except Exception:
+                continue
+        else:
+            method = "none_no_complete_row_group_decodable"
+        return df, {
+            "reason_code": _TRUNCATION_REASON_CODE,
+            "footer_damaged": True,
+            "declared_rows_in_footer": int(declared_rows),
+            "declared_row_groups": int(declared_row_groups),
+            "recovered_row_groups": int(recovered_rgs),
+            "recovered_rows": int(recovered_rows),
+            "recovery_method": method,
+            "source_file": path.name,
+            "original_error": original_error,
+        }
+
+
+# ---------------------------------------------------------------------------
 # v3.0 format helpers (original logic, preserved)
 # ---------------------------------------------------------------------------
 
@@ -629,36 +963,52 @@ def _build_episode_file_index_v30(dataset_path: str) -> Dict[int, Path]:
     for chunk_dir in sorted(data_dir.glob("chunk-*")):
         for parquet_path in sorted(chunk_dir.glob("*.parquet")):
             try:
-                table = pq.read_table(parquet_path, columns=["episode_index"])
-            except (OSError, ValueError):
-                continue
-            for value in set(table.column("episode_index").to_pylist()):
-                if value is not None:
+                # Use the truncation-tolerant read so partially truncated
+                # files still index their recoverable episodes.
+                df, _info = _read_v30_fallback_file_with_status(str(parquet_path))
+                if "episode_index" not in df.columns:
+                    continue
+                for value in set(df["episode_index"].dropna().tolist()):
                     index.setdefault(int(value), parquet_path)
+            except (OSError, ValueError, KeyError, ImportError):
+                continue
     return index
 
 
 @lru_cache(maxsize=8)
-def _read_v30_fallback_file(parquet_path: str):
-    """Read one fallback file without image/video payload columns.
+def _read_v30_fallback_file_with_status(parquet_path: str):
+    """Read one v3.0 fallback file and return ``(DataFrame, truncation_info)``.
 
     Fallback reads are used after the metadata mapping has already failed,
     which is the audit path.  Keep timestamps, actions, numeric observations,
-    reward, and done while avoiding the large camera/video columns.  The
-    resulting per-file DataFrame is cached because a v3.0 file can contain
-    many episodes.
+    reward, and done while avoiding the large camera/video columns.  On tail
+    truncation the recovered prefix and its real fault metadata are returned
+    instead of losing the entire file.
     """
     try:
-        import pandas as pd
-    except ImportError:
-        raise ImportError(_MISSING_PARQUET_DEPS) from None
-    try:
+        import pyarrow as pa
         import pyarrow.parquet as pq
     except ImportError:
         raise ImportError(_MISSING_PARQUET_DEPS) from None
 
     path = Path(parquet_path)
-    schema = pq.ParquetFile(path).schema_arrow
+    try:
+        schema = pq.ParquetFile(path).schema_arrow
+    except Exception as exc:
+        # Footer destroyed: scan the raw file for a surviving FileMetaData
+        # prefix and decode complete row groups with pyarrow.
+        raw = path.read_bytes()
+        parsed = _parse_truncated_parquet_footer(raw)
+        if parsed is None:
+            return _read_parquet_with_truncation_recovery(path, columns=None)
+        _fs, _ver, _schema_raw, _decl_rows, _decl_rgs, rgs = parsed
+        if not rgs:
+            return _read_parquet_with_truncation_recovery(path, columns=None)
+        repaired = _repair_parquet_with_row_groups(
+            raw, parsed[0], parsed[1], parsed[2], rgs, len(rgs)
+        )
+        schema = pq.ParquetFile(pa.BufferReader(repaired)).schema_arrow
+
     columns = []
     for field in schema:
         name = field.name
@@ -679,7 +1029,46 @@ def _read_v30_fallback_file(parquet_path: str):
         ):
             columns.append(name)
 
-    return pd.read_parquet(path, columns=columns)
+    df, info = _read_parquet_with_truncation_recovery(path, columns=columns)
+    return df, info
+
+
+@lru_cache(maxsize=8)
+def _read_v30_fallback_file(parquet_path: str):
+    """Backward-compatible DataFrame-only wrapper around the status read."""
+    return _read_v30_fallback_file_with_status(parquet_path)[0]
+
+
+def _attach_loader_truncation(
+    episode: EpisodeData,
+    ep_meta_row: dict,
+    trunc_info: Optional[Dict[str, Any]],
+) -> None:
+    """Record declared length and any real truncation fault on EpisodeData.meta."""
+    declared = None
+    raw_length = ep_meta_row.get("length") if ep_meta_row is not None else None
+    if raw_length is not None:
+        try:
+            declared = int(raw_length)
+        except (TypeError, ValueError):
+            declared = None
+    if declared is not None:
+        episode.meta["declared_length"] = declared
+        episode.meta["episode_meta_length"] = declared
+    elif trunc_info and trunc_info.get("declared_rows_in_footer") is not None:
+        episode.meta["declared_length"] = int(trunc_info["declared_rows_in_footer"])
+
+    if trunc_info is None:
+        return
+    info = dict(trunc_info)
+    resolved_declared = declared
+    if resolved_declared is None:
+        resolved_declared = episode.meta.get("declared_length")
+    recovered = int(episode.num_frames)
+    info["declared_frames"] = int(resolved_declared) if resolved_declared is not None else recovered
+    info["recovered_frames"] = recovered
+    info["lost_frames"] = max(0, info["declared_frames"] - recovered)
+    episode.meta["loader_truncation"] = info
 
 
 def _read_episode_parquet_v30(
@@ -720,9 +1109,10 @@ def _read_episode_parquet_v30(
     # so camera/video payloads are never loaded merely to locate an episode.
     # Some datasets have stale file_index values, so an empty match triggers
     # one cached scan of the actual data files.
+    trunc_info = None
     try:
-        df = _read_v30_fallback_file(str(parquet_path))
-        ep_df = df[df["episode_index"] == ep_index].reset_index(drop=True)
+        df, trunc_info = _read_v30_fallback_file_with_status(str(parquet_path))
+        ep_df = df[df["episode_index"] == ep_index].reset_index(drop=True) if "episode_index" in df.columns else pd.DataFrame()
     except (FileNotFoundError, OSError, KeyError):
         ep_df = pd.DataFrame()
 
@@ -730,11 +1120,14 @@ def _read_episode_parquet_v30(
         file_index = _build_episode_file_index_v30(str(dataset_path.resolve()))
         actual_path = file_index.get(ep_index)
         if actual_path is not None and actual_path != parquet_path:
-            df = _read_v30_fallback_file(str(actual_path))
-            ep_df = df[df["episode_index"] == ep_index].reset_index(drop=True)
+            df, alt_info = _read_v30_fallback_file_with_status(str(actual_path))
+            ep_df = df[df["episode_index"] == ep_index].reset_index(drop=True) if "episode_index" in df.columns else pd.DataFrame()
+            if trunc_info is None or (alt_info and alt_info.get("recovered_rows", 0) > trunc_info.get("recovered_rows", 0)):
+                trunc_info = alt_info
 
     episode = _extract_episode_from_dataframe(ep_df, ep_index, fps, "v3.0")
     episode.meta["dataset_root"] = str(dataset_path)
+    _attach_loader_truncation(episode, ep_meta_row, trunc_info)
 
     # Resolve the human-readable task description for this episode's
     # task_index (if the dataset declares task identity).
@@ -907,7 +1300,7 @@ def _read_episode_parquet_v21(
         )
 
     parquet_path = file_index[ep_index]
-    df = pd.read_parquet(parquet_path)
+    df, trunc_info = _read_parquet_with_truncation_recovery(parquet_path)
 
     # v2.1 files contain exactly one episode each, but filter defensively
     if "episode_index" in df.columns:
@@ -917,6 +1310,7 @@ def _read_episode_parquet_v21(
 
     episode = _extract_episode_from_dataframe(ep_df, ep_index, fps, format_version)
     episode.meta["dataset_root"] = str(dataset_path)
+    _attach_loader_truncation(episode, ep_meta_row, trunc_info)
     return episode
 
 

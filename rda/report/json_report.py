@@ -93,20 +93,49 @@ def _episode_result_to_dict(ep_result) -> Dict[str, Any]:
         and ``metrics`` — each metric has the full MetricResult schema.
     """
     metrics_dict: Dict[str, Any] = {}
+    soft_observations: List[Dict[str, Any]] = []
+    loader_findings: List[Dict[str, Any]] = []
     for name, m in ep_result.metrics.items():
-        metrics_dict[name] = {
+        evidence_level = _evidence_level_for_metric(name, m)
+        entry = {
             "availability": m.availability.value,
             "measurement": m.measurement,
             "assessment": m.assessment,
             "details": m.details,
             "message": m.message,
-            "evidence_level": _evidence_level_for_metric(name),
+            "evidence_level": evidence_level,
             "verifiability": _verifiability_for_metric(name, m),
             # Backward compat
             "passed": m.passed,
             "score": m.score,
             "has_finding": m.has_finding,
         }
+        metrics_dict[name] = entry
+        # Non-veto soft observations are surfaced in their own machine-readable
+        # channel so they can never be mistaken for HARD_FAIL evidence.
+        for obs in (m.details or {}).get("soft_observations") or []:
+            soft_observations.append({
+                "metric": name,
+                "episode_index": ep_result.episode_index,
+                "evidence_level": obs.get("evidence_level", "OBSERVATION"),
+                "code": obs.get("code"),
+                "severity": obs.get("severity", "observation"),
+                "message": obs.get("message", m.message),
+                "actual": obs.get("actual", {}),
+            })
+        trunc_details = (m.details or {}).get("loader_truncation")
+        if name == "_loader_truncation_guard" or isinstance(trunc_details, dict):
+            loader_findings.append({
+                "episode_index": ep_result.episode_index,
+                "evidence_level": evidence_level,
+                "reason_code": (
+                    (m.assessment or {}).get("reason_code")
+                    or (trunc_details or {}).get("reason_code")
+                ),
+                "message": m.message,
+                "measurement": m.measurement,
+                "details": trunc_details if isinstance(trunc_details, dict) else m.details,
+            })
 
     task_text, task_redacted = _safe_free_text(
         getattr(ep_result, "task_description", None)
@@ -132,6 +161,8 @@ def _episode_result_to_dict(ep_result) -> Dict[str, Any]:
         "task_description_redacted": task_redacted,
         "exclude_reasons": getattr(ep_result, "exclude_reasons", []),
         "unverifiable_reasons": unverifiable_reasons,
+        "soft_observations": soft_observations,
+        "loader_findings": loader_findings,
         "metrics": metrics_dict,
     }
 
@@ -176,6 +207,14 @@ def generate_json_report(result: DatasetAuditResult) -> Dict[str, Any]:
 
     # Per-episode results
     episodes = [_episode_result_to_dict(ep) for ep in result.episodes.values()]
+    # Flat, machine-readable channels for non-veto observations and real
+    # loader integrity faults. Additive to schema 1.5.
+    all_soft_observations = [
+        obs for ep_dict in episodes for obs in ep_dict.get("soft_observations", [])
+    ]
+    all_loader_findings = [
+        finding for ep_dict in episodes for finding in ep_dict.get("loader_findings", [])
+    ]
 
     # Import tool version
     from rda import __version__ as _rda_version
@@ -281,6 +320,11 @@ def generate_json_report(result: DatasetAuditResult) -> Dict[str, Any]:
         # dependency is absent. "Not checked" must be visible at the top
         # level — a missing key would read as "checked and fine".
         "skipped_by_missing_dep": _skipped_by_missing_dep(result),
+        # Distinct machine-readable channels. Soft
+        # observations are non-veto (OBSERVATION); loader truncation is
+        # a real integrity fault (HARD_FAIL), never "unsupported dialect".
+        "soft_observations": all_soft_observations,
+        "loader_findings": all_loader_findings,
         # REQ-5 (v0.8.0): same block as the product format, so CLI users
         # get the acceptance deliverable without a second call.
         "acceptance_summary": build_acceptance_summary(
@@ -435,6 +479,7 @@ _EVIDENCE_LEVEL_BY_METRIC: Dict[str, str] = {
     "schema_consistency": "HARD_FAIL",
     "timestamp_validity": "HARD_FAIL",
     "joint_limit": "HARD_FAIL",
+    "_loader_truncation_guard": "HARD_FAIL",
     "video_frame_integrity": "HARD_FAIL",
     # REQ-4 (v0.7.0) VA-A: visual-stream integrity is hard evidence
     "video_freeze": "HARD_FAIL",
@@ -505,8 +550,16 @@ def _verifiability_for_metric(metric_name: str, m_result) -> str:
     return _VERIFIABILITY_BY_METRIC.get(metric_name, "Verified")
 
 
-def _evidence_level_for_metric(metric_name: str) -> str:
-    """Return the user-facing evidence class for a metric."""
+def _evidence_level_for_metric(metric_name: str, m_result=None) -> str:
+    """Return the user-facing evidence class for a metric.
+
+    ``joint_limit`` is a hard L1 check when a deterministic defect occurs,
+    but its tightened near-boundary soft signal is an ``OBSERVATION`` and
+    must never be serialized as ``HARD_FAIL`` (AC-2).
+    """
+    if metric_name == "joint_limit" and m_result is not None:
+        if (m_result.details or {}).get("soft_observations"):
+            return "OBSERVATION"
     return _EVIDENCE_LEVEL_BY_METRIC.get(metric_name, "RISK_SIGNAL")
 
 
@@ -563,6 +616,7 @@ def _issue_code_for_metric(metric_name: str) -> str:
         "timestamp_validity": "INT-04",
         "joint_limit": "INT-05",
         "video_frame_integrity": "INT-06",
+        "_loader_truncation_guard": "INT-10",
         # REQ-4 (v0.7.0) VA-A visual-stream integrity trio
         "video_freeze": "INT-07",
         "video_timestamp_alignment": "INT-08",
@@ -874,7 +928,7 @@ def generate_episode_report(
             continue
         if m_result.availability != MetricAvailability.AVAILABLE:
             continue
-        evidence = _evidence_level_for_metric(m_name)
+        evidence = _evidence_level_for_metric(m_name, m_result)
         evidence_by_metric[m_name] = evidence
         if not m_result.passed:
             code = _issue_code_for_metric(m_name)

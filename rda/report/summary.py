@@ -369,6 +369,56 @@ def format_enhanced_summary_text(result: DatasetAuditResult) -> str:
             lines.append(f"  {obs['rank']}. [{sig}{hero_mark}] {obs['description']}")
     lines.append("")
 
+    # --- Non-veto soft observations (AC-2) ---
+    # Machine-readable code + evidence level, kept separate from hard
+    # integrity failures so a near-boundary graze never reads as HARD_FAIL.
+    soft_lines: List[str] = []
+    for ep in result.episodes.values():
+        for m in ep.metrics.values():
+            for obs in (m.details or {}).get("soft_observations") or []:
+                soft_lines.append(
+                    f"  [{obs.get('evidence_level', 'OBSERVATION')}] "
+                    f"{obs.get('code')} (episode #{ep.episode_index}): "
+                    f"{obs.get('message', m.message)}"
+                )
+    if soft_lines:
+        lines.append("  ── Observations (non-veto) ──")
+        lines.extend(soft_lines)
+        lines.append("")
+
+    # --- Real loader integrity warnings (AC-6) ---
+    loader_lines: List[str] = []
+    for ep in result.episodes.values():
+        guard = ep.metrics.get("_loader_truncation_guard")
+        trunc_details = None
+        for m in ep.metrics.values():
+            d = (m.details or {}).get("loader_truncation")
+            if isinstance(d, dict):
+                trunc_details = d
+                break
+        if guard is None and not isinstance(trunc_details, dict):
+            continue
+        code = (
+            (guard.assessment or {}).get("reason_code")
+            if guard is not None else None
+        ) or (trunc_details or {}).get("reason_code", "PARQUET_TAIL_TRUNCATION")
+        meas = (guard.measurement if guard is not None else {}) or trunc_details or {}
+        msg = guard.message if guard is not None else (
+            f"{code}: tail-truncated parquet, 0 recoverable frames "
+            "(no auditable content)."
+        )
+        loader_lines.append(
+            f"  [HARD_FAIL] {code} (episode #{ep.episode_index}): "
+            f"{msg} "
+            f"[declared_frames={meas.get('declared_frames')}, "
+            f"recovered_frames={meas.get('recovered_frames', meas.get('recovered_rows'))}, "
+            f"lost_frames={meas.get('lost_frames')}]"
+        )
+    if loader_lines:
+        lines.append("  ── Loader Integrity Warnings ──")
+        lines.extend(loader_lines)
+        lines.append("")
+
     # --- Hero Metrics ---
     lines.append("  ── Hero Metrics ──")
 
